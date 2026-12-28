@@ -101,6 +101,16 @@ Endpoints come from the Sigstore signing config in TUF (Fulcio, Rekor v1 or v2, 
 
 Bundles verify with `cosign verify-blob --bundle` and `sigstore-python verify`; see [Cosign Integration](https://sigstore.zimakov.net/articles/cosign-integration.html) for container images.
 
+## Command line
+
+```bash
+dotnet tool install --global Sigstore.Net.Conformance
+sigstore-dotnet sign release.tar.gz
+sigstore-dotnet verify release.tar.gz --github-repository my-org/my-repo --certificate-github-workflow-sha "$SHA"
+```
+
+Flags follow `cosign verify-blob`; see [Command-line tool](https://sigstore.zimakov.net/articles/cli.html).
+
 ## Trusted root
 
 By default the trusted root is fetched from the Sigstore public-good TUF repository and cached (`LocalApplicationData/sigstore-dotnet/tuf`). Configure or replace it:
@@ -123,7 +133,7 @@ VerificationResult result = await verifier.VerifyAsync(bundleJson, artifact, pol
 |---|---|---|
 | Unit tests | Parsers, crypto, TUF client (offline fixtures), log-entry checks, signing round trips | Every push; Linux, Windows, macOS × .NET 8–11 |
 | [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) v0.0.30 | 157 cross-client sign/verify tests against production and staging | Every push (same-repo), weekly |
-| Interop | .NET ↔ sigstore-python ↔ cosign: blobs, DSSE, digests, tampering, wrong identity | Every push (same-repo), weekly |
+| Interop | .NET ↔ sigstore-python ↔ cosign: blobs, DSSE, digests, tampering, wrong identity, CLI with GitHub claims and TSA | Every push (same-repo), weekly |
 
 All three run from the [CI workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/ci.yml).
 

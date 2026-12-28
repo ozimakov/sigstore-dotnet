@@ -28,11 +28,25 @@ public static class ConformanceRunner
     {
         if (args.Length == 0)
         {
-            await Console.Error.WriteLineAsync("usage: sigstore-dotnet <sign-bundle|verify-bundle> ...").ConfigureAwait(false);
+            await Console.Error.WriteLineAsync(CliCommands.Usage).ConfigureAwait(false);
             return 2;
         }
 
         string command = args[0];
+        switch (command)
+        {
+            case "-h" or "--help" or "help":
+                Console.WriteLine(CliCommands.Usage);
+                return 0;
+            case "--version" or "version":
+                Console.WriteLine(CliCommands.Version);
+                return 0;
+            case "sign":
+                return await CliCommands.SignAsync(args.AsMemory(1)).ConfigureAwait(false);
+            case "verify":
+                return await CliCommands.VerifyAsync(args.AsMemory(1)).ConfigureAwait(false);
+        }
+
         if (string.Equals(command, "sign-bundle", StringComparison.OrdinalIgnoreCase))
         {
             return await RunSignAsync(args.AsMemory(1)).ConfigureAwait(false);
@@ -271,6 +285,24 @@ public static class ConformanceRunner
 
     private static async Task<int> SignWithLibraryAsync(byte[] artifact, string? payloadType, string identityToken, string bundleOutputPath, bool staging)
     {
+        try
+        {
+            SigningResult result = await SignAsync(artifact, payloadType, new StaticTokenProvider(identityToken), staging, CancellationToken.None).ConfigureAwait(false);
+            await File.WriteAllTextAsync(bundleOutputPath, result.BundleJson).ConfigureAwait(false);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            await Console.Error.WriteLineAsync(ex.ToString()).ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Signs through <c>AddSigstoreSigning</c>, which selects services from the TUF signing config.
+    /// </summary>
+    internal static async Task<SigningResult> SignAsync(byte[] artifact, string? payloadType, IOidcTokenProvider? tokenProvider, bool staging, CancellationToken cancellationToken)
+    {
         TufClientOptions tuf = CreateTufOptions(staging);
         ServiceCollection services = new ServiceCollection();
         services.AddSigstore(o =>
@@ -281,25 +313,15 @@ public static class ConformanceRunner
         });
         services.AddSigstoreSigning(o =>
         {
-            o.TokenProvider = new StaticTokenProvider(identityToken);
+            o.TokenProvider = tokenProvider;
             o.HttpTimeout = TimeSpan.FromSeconds(60);
         });
 
-        try
-        {
-            await using ServiceProvider provider = services.BuildServiceProvider();
-            Signer signer = provider.GetRequiredService<Signer>();
-            SigningResult result = payloadType is null
-                ? await signer.SignAsync(artifact, CancellationToken.None).ConfigureAwait(false)
-                : await signer.SignDsseAsync(artifact, payloadType, CancellationToken.None).ConfigureAwait(false);
-            await File.WriteAllTextAsync(bundleOutputPath, result.BundleJson).ConfigureAwait(false);
-            return 0;
-        }
-        catch (Exception ex)
-        {
-            await Console.Error.WriteLineAsync(ex.ToString()).ConfigureAwait(false);
-            return 1;
-        }
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        Signer signer = provider.GetRequiredService<Signer>();
+        return payloadType is null
+            ? await signer.SignAsync(artifact, cancellationToken).ConfigureAwait(false)
+            : await signer.SignDsseAsync(artifact, payloadType, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -322,7 +344,7 @@ public static class ConformanceRunner
         return options;
     }
 
-    private static Verifier CreateVerifier(bool staging)
+    internal static Verifier CreateVerifier(bool staging)
     {
         HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         Verifier verifier = new Verifier(

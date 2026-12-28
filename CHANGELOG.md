@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ITufClient.FetchTargetAsync` (default interface method; `TufClient` implements it). `TufClient` caches verified targets in memory by hash.
 - Batch signing adds TSA timestamps when a timestamp authority is configured.
 - **Certificate extension policies.** `VerificationPolicy.RequireExtension(oid, value)` requires Fulcio build/source claims (commit digest, ref, trigger, runner environment, workflow, …); chained requirements must all match. `FulcioOids` names the Fulcio OIDs, and `SignerIdentity.Extensions` exposes the certificate's values (`X509Extensions.GetFulcioExtensions`).
+- **CLI `sign` and `verify` commands** with cosign-style flags: ambient GitHub Actions / `SIGSTORE_ID_TOKEN` token, default bundle path `FILE.sigstore.json`, `--github-repository`/`--github-ref`/`--github-workflow`, `--certificate-github-workflow-{sha,trigger,ref,repository}`, `--require-extension OID=VALUE`, `--json`, `--help`, `--version`; exit codes 0/1/2. The conformance commands are unchanged. Docs: [Command-line tool](https://sigstore.zimakov.net/articles/cli.html).
 - [ROADMAP.md](ROADMAP.md).
 
 ### Changed

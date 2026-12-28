@@ -72,7 +72,8 @@ public sealed class ReleaseVerifier(Verifier verifier)
   <div class="sd-grid">
     <a class="sd-card" href="articles/introduction.md"><span class="sd-icon"><i class="bi bi-lightbulb"></i></span><h3>Introduction to Sigstore</h3><p>Fulcio, Rekor, TUF, and bundles — the concepts in ten minutes.</p></a>
     <a class="sd-card" href="articles/getting-started.md"><span class="sd-icon"><i class="bi bi-play-circle"></i></span><h3>Getting started</h3><p>Install, register, verify, and sign.</p></a>
-    <a class="sd-card" href="articles/verification.md"><span class="sd-icon"><i class="bi bi-patch-check"></i></span><h3>Verification</h3><p>Identity policies, digests, managed keys, offline trust roots.</p></a>
+    <a class="sd-card" href="articles/verification.md"><span class="sd-icon"><i class="bi bi-patch-check"></i></span><h3>Verification</h3><p>Identity and build-claim policies, digests, managed keys, offline trust roots.</p></a>
+    <a class="sd-card" href="articles/cli.md"><span class="sd-icon"><i class="bi bi-terminal"></i></span><h3>Command-line tool</h3><p>Sign and verify from the shell with cosign-style flags.</p></a>
     <a class="sd-card" href="articles/cosign-integration.md"><span class="sd-icon"><i class="bi bi-box-seam"></i></span><h3>Cosign integration</h3><p>Verify cosign bundles from .NET and vice versa.</p></a>
     <a class="sd-card" href="articles/architecture.md"><span class="sd-icon"><i class="bi bi-layers"></i></span><h3>Architecture</h3><p>The verification and signing pipelines step by step.</p></a>
     <a class="sd-card" href="stats.md"><span class="sd-icon"><i class="bi bi-graph-up"></i></span><h3>Project stats</h3><p>Downloads, releases, OpenSSF Scorecard, and contributors.</p></a>

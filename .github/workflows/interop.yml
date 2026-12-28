@@ -294,6 +294,57 @@ jobs:
             --certificate-oidc-issuer "$CERT_OIDC_ISSUER" \
             "sha256:${DIGEST}"
 
+      # ═══════════════════════════════════════════════════════════════
+      # 10. User CLI: ambient token, signing config (TSA), GitHub claims
+      # ═══════════════════════════════════════════════════════════════
+
+      - name: "[10a] sigstore-dotnet sign (ambient GitHub token)"
+        run: |
+          ./sigstore-tool/sigstore-dotnet sign artifact-msg.txt
+          # The production signing config lists a timestamp authority, so the bundle carries an RFC 3161 timestamp.
+          python3 -c "
+          import json
+          b = json.load(open('artifact-msg.txt.sigstore.json'))
+          ts = b['verificationMaterial'].get('timestampVerificationData', {}).get('rfc3161Timestamps', [])
+          assert ts, 'bundle has no RFC 3161 timestamp'
+          print('RFC 3161 timestamps:', len(ts))
+          "
+
+      - name: "[10b] sigstore-dotnet verify with GitHub claims"
+        run: |
+          ./sigstore-tool/sigstore-dotnet verify artifact-msg.txt \
+            --github-repository "${{ github.repository }}" \
+            --github-ref "${{ github.ref }}" \
+            --certificate-github-workflow-sha "${{ github.sha }}" \
+            --certificate-github-workflow-trigger "${{ github.event_name }}" \
+            --certificate-github-workflow-repository "${{ github.repository }}" \
+            --json
+
+      - name: "[10c] Verify sigstore-dotnet sign output with cosign and Python"
+        run: |
+          cosign verify-blob \
+            --bundle artifact-msg.txt.sigstore.json \
+            --new-bundle-format \
+            --certificate-identity "$CERT_IDENTITY" \
+            --certificate-oidc-issuer "$CERT_OIDC_ISSUER" \
+            --certificate-github-workflow-sha "${{ github.sha }}" \
+            artifact-msg.txt
+          sigstore verify identity \
+            --bundle artifact-msg.txt.sigstore.json \
+            --cert-identity "$CERT_IDENTITY" \
+            --cert-oidc-issuer "$CERT_OIDC_ISSUER" \
+            artifact-msg.txt
+
+      - name: "[10d] Wrong commit → sigstore-dotnet verify rejects"
+        run: |
+          set +e
+          ./sigstore-tool/sigstore-dotnet verify artifact-msg.txt \
+            --github-repository "${{ github.repository }}" \
+            --certificate-github-workflow-sha 0000000000000000000000000000000000000000
+          code=$?
+          if [ "$code" -ne 1 ]; then echo "FAIL: expected exit code 1, got $code" && exit 1; fi
+          echo "PASS: rejected wrong commit"
+
       - name: Summary
         if: always()
-        run: echo "Interop tests completed — 15 test cases across sigstore-python, cosign, message_signature, DSSE, digest, tamper, and identity checks"
+        run: echo "Interop tests completed — 19 test cases across sigstore-python, cosign, message_signature, DSSE, digest, tamper, identity, and CLI checks"

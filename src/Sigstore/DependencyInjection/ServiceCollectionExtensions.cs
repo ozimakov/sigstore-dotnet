@@ -25,6 +25,7 @@ public static class ServiceCollectionExtensions
     /// <returns>The same collection.</returns>
     public static IServiceCollection AddSigstore(this IServiceCollection services)
     {
+        ArgumentNullException.ThrowIfNull(services);
         services.TryAddSingleton<ISystemClock, DefaultSystemClock>();
         services.TryAddSingleton<IBundleParser, BundleParser>();
         services.TryAddSingleton<ICertificateVerifier, CertificateVerifier>();
@@ -32,13 +33,39 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ISignatureVerifier, SignatureVerifier>();
         services.TryAddSingleton<VerificationPipeline>();
         services.TryAddSingleton<Verifier>();
-        services.AddHttpClient<ITufClient, TufClient>();
+        services.TryAddSingleton<TufClientOptions>(_ => new TufClientOptions());
+        services.AddHttpClient(TufClient.HttpClientName);
+        services.TryAddSingleton<ITufClient>(sp =>
+        {
+            IHttpClientFactory factory = sp.GetRequiredService<IHttpClientFactory>();
+            return new TufClient(
+                factory.CreateClient(TufClient.HttpClientName),
+                sp.GetRequiredService<ILogger<TufClient>>(),
+                sp.GetRequiredService<TufClientOptions>());
+        });
         return services;
     }
 
     /// <summary>
+    /// Registers default Sigstore verification services and configures the TUF client used to obtain the
+    /// trusted root (for example <c>o =&gt; o.MetadataUrl = TufClientOptions.StagingMetadataUrl</c>).
+    /// </summary>
+    /// <param name="services">Service collection.</param>
+    /// <param name="configureTuf">Callback that adjusts <see cref="TufClientOptions"/>.</param>
+    /// <returns>The same collection.</returns>
+    public static IServiceCollection AddSigstore(this IServiceCollection services, Action<TufClientOptions> configureTuf)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(configureTuf);
+        TufClientOptions options = new TufClientOptions();
+        configureTuf(options);
+        services.TryAddSingleton(options);
+        return services.AddSigstore();
+    }
+
+    /// <summary>
     /// Registers Sigstore signing services (Signer, SigningPipeline, FulcioClient, RekorClient,
-    /// AmbientTokenProvider). Also calls <see cref="AddSigstore"/> so callers only need one
+    /// AmbientTokenProvider). Also calls <see cref="AddSigstore(IServiceCollection)"/> so callers only need one
     /// registration call.
     /// </summary>
     /// <param name="services">Service collection.</param>

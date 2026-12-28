@@ -107,7 +107,6 @@ public static class ConformanceRunner
             return 2;
         }
 
-        _ = staging;
 
         string bundleJson = await File.ReadAllTextAsync(bundlePath).ConfigureAwait(false);
         ReadOnlyMemory<byte> artifact = await LoadArtifactOrDigestAsync(fileOrDigest).ConfigureAwait(false);
@@ -118,7 +117,7 @@ public static class ConformanceRunner
             trustedRootJson = await File.ReadAllTextAsync(trustedRootPath).ConfigureAwait(false);
         }
 
-        Verifier verifier = CreateVerifier();
+        Verifier verifier = CreateVerifier(staging);
         try
         {
             if (keyPath is not null)
@@ -301,7 +300,27 @@ public static class ConformanceRunner
         }
     }
 
-    private static Verifier CreateVerifier()
+    /// <summary>
+    /// TUF options for the selected Sigstore instance. <c>SIGSTORE_TUF_MIRROR</c> may point at a mirror of the
+    /// selected repository (for example its backing bucket) when the CDN is unreachable.
+    /// </summary>
+    private static TufClientOptions CreateTufOptions(bool staging)
+    {
+        TufClientOptions options = staging ? TufClientOptions.Staging : TufClientOptions.Production;
+        string? mirror = Environment.GetEnvironmentVariable("SIGSTORE_TUF_MIRROR");
+        if (!string.IsNullOrEmpty(mirror))
+        {
+            using Stream stream = typeof(TufClient).Assembly.GetManifestResourceStream(
+                staging ? "Sigstore.Tuf.Embedded.staging.root.json" : "Sigstore.Tuf.Embedded.production.root.json")!;
+            using StreamReader reader = new StreamReader(stream);
+            options.InitialRootJson = reader.ReadToEnd();
+            options.MetadataUrl = new Uri(mirror.TrimEnd('/') + "/");
+        }
+
+        return options;
+    }
+
+    private static Verifier CreateVerifier(bool staging)
     {
         HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
         Verifier verifier = new Verifier(
@@ -312,7 +331,7 @@ public static class ConformanceRunner
                 new SignatureVerifier(),
                 new DefaultSystemClock(),
                 NullLogger<VerificationPipeline>.Instance),
-            new TufClient(http, NullLogger<TufClient>.Instance),
+            new TufClient(http, NullLogger<TufClient>.Instance, CreateTufOptions(staging)),
             NullLogger<Verifier>.Instance);
         return verifier;
     }

@@ -16,6 +16,13 @@ This list is updated automatically every Monday from the GitHub commit history. 
                     <sub><b>Oleg Zimakov</b></sub>
                 </a>
             </td>
+            <td align="center">
+                <a href="https://github.com/claude">
+                    <img src="https://avatars.githubusercontent.com/u/81847?v=4" width="64;" alt="claude"/>
+                    <br />
+                    <sub><b>Claude</b></sub>
+                </a>
+            </td>
 		</tr>
 	<tbody>
 </table>

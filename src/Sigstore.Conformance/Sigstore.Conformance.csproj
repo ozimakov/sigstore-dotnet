@@ -9,6 +9,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>sigstore-dotnet</ToolCommandName>
     <AssemblyName>sigstore-dotnet</AssemblyName>
+    <Description>sigstore-dotnet command-line tool: sign and verify Sigstore bundles from the shell. Implements the sigstore-conformance client protocol (sign-bundle, verify-bundle). Built on Sigstore.Net.</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Sigstore\Sigstore.csproj" />

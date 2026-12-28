@@ -4,7 +4,7 @@ Managed .NET client library for [Sigstore](https://www.sigstore.dev/): keyless s
 
 [![NuGet](https://img.shields.io/nuget/v/Sigstore.Net?label=NuGet&color=004880)](https://www.nuget.org/packages/Sigstore.Net)
 [![CI + conformance + interop](https://img.shields.io/github/actions/workflow/status/ozimakov/sigstore-dotnet/ci.yml?branch=main&label=CI%20%2B%20conformance%20%2B%20interop)](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/ozimakov/sigstore-dotnet)](LICENSE)
+[![License](https://img.shields.io/github/license/ozimakov/sigstore-dotnet)](https://github.com/ozimakov/sigstore-dotnet/blob/main/LICENSE)
 [![.NET](https://img.shields.io/badge/.NET-8%20%7C%209%20%7C%2010%20%7C%2011-512BD4)](https://dotnet.microsoft.com)
 
 **Documentation:** [sigstore.zimakov.net](https://sigstore.zimakov.net) · [Getting started](https://sigstore.zimakov.net/articles/getting-started.html) · [Verification](https://sigstore.zimakov.net/articles/verification.html) · [API reference](https://sigstore.zimakov.net/api/index.html)
@@ -128,16 +128,16 @@ All three run from the [CI workflow](https://github.com/ozimakov/sigstore-dotnet
 
 ## Architecture
 
-See [Architecture](https://sigstore.zimakov.net/articles/architecture.html) for the verification and signing pipelines step by step, and [CHANGELOG.md](CHANGELOG.md) for release history.
+See [Architecture](https://sigstore.zimakov.net/articles/architecture.html) for the verification and signing pipelines step by step, and [CHANGELOG.md](https://github.com/ozimakov/sigstore-dotnet/blob/main/CHANGELOG.md) for release history.
 
 ## Contributing
 
-Bug reports, features, docs, and conformance coverage are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports, features, docs, and conformance coverage are welcome — see [CONTRIBUTING.md](https://github.com/ozimakov/sigstore-dotnet/blob/main/CONTRIBUTING.md).
 
 ## Security
 
-Report vulnerabilities through [GitHub private advisories](https://github.com/ozimakov/sigstore-dotnet/security/advisories/new), not public issues. See [SECURITY.md](SECURITY.md).
+Report vulnerabilities through [GitHub private advisories](https://github.com/ozimakov/sigstore-dotnet/security/advisories/new), not public issues. See [SECURITY.md](https://github.com/ozimakov/sigstore-dotnet/blob/main/SECURITY.md).
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](https://github.com/ozimakov/sigstore-dotnet/blob/main/LICENSE)

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-28
+
 ### Added
 
 - **.NET 11 support.** `Sigstore.Net` and the `sigstore-dotnet` conformance tool now also target `net11.0`. The repository builds with the .NET 11 SDK (`global.json`); `net8.0`, `net9.0`, and `net10.0` targets are kept for existing consumers.
@@ -232,7 +234,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-target support for .NET 8, 9, and 10
 - `Sigstore.Net.Conformance` — CLI tool implementing the [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) test protocol, published as a .NET global tool
 
-[Unreleased]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.3...v1.1.0
+[1.0.3]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/ozimakov/sigstore-dotnet/compare/v0.9.0...v1.0.0
 [0.9.0]: https://github.com/ozimakov/sigstore-dotnet/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/ozimakov/sigstore-dotnet/compare/v0.8.0...v0.8.1

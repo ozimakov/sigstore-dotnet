@@ -114,7 +114,8 @@ public sealed class RekorClient : IRekorClient
             return AddHashedRekordEntryAsync(paeDigest, sig, leafCert, cancellationToken);
         }
 
-        string envelopeB64 = Convert.ToBase64String(envelopeJson);
+        // dsse 0.0.1: the envelope is a stringified JSON object (not base64); verifiers are base64 PEM.
+        string envelopeText = System.Text.Encoding.UTF8.GetString(envelopeJson);
         string certPem = ConvertToPemBase64(leafCert);
 
         string body = JsonSerializer.Serialize(new
@@ -125,7 +126,7 @@ public sealed class RekorClient : IRekorClient
             {
                 proposedContent = new
                 {
-                    envelope = envelopeB64,
+                    envelope = envelopeText,
                     verifiers = new[] { certPem }
                 }
             }

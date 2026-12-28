@@ -38,7 +38,7 @@ jobs:
         run: pip install sigstore
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - name: Publish .NET conformance CLI
         run: dotnet publish src/Sigstore.Conformance/Sigstore.Conformance.csproj -c Release --framework net11.0 -o sigstore-tool

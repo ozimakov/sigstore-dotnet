@@ -14,12 +14,19 @@ internal sealed class FakeHttpMessageHandler : HttpMessageHandler
         _content = content;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(
+    public string? LastRequestBody { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        return Task.FromResult(new HttpResponseMessage(_statusCode)
+        if (request.Content is not null)
+        {
+            LastRequestBody = await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return new HttpResponseMessage(_statusCode)
         {
             Content = new StringContent(_content)
-        });
+        };
     }
 }

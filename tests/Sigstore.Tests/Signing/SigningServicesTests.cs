@@ -149,11 +149,16 @@ public sealed class SigningServicesTests
     }
 
     [Fact]
-    public async Task Factory_CustomTufClientWithoutTargets_ThrowsNotSupported()
+    public async Task Factory_CustomTufClientWithoutTargets_FallsBackToDefaultEndpoints()
     {
         SigningPipelineFactory factory = CreateFactory(new SigstoreSigningOptions(), new ConfigTufClient(null));
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => factory.ResolveServicesAsync(CancellationToken.None));
+        SigningServices services = await factory.ResolveServicesAsync(CancellationToken.None);
+
+        Assert.Equal(new Uri("https://fulcio.sigstore.dev/"), services.FulcioUrl);
+        Assert.Equal(new Uri("https://rekor.sigstore.dev/"), services.RekorUrl);
+        Assert.Equal(1, services.RekorMajorApiVersion);
+        Assert.Null(services.TsaUrl);
     }
 
     [Fact]

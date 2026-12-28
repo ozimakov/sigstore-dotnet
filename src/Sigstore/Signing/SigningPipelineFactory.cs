@@ -20,6 +20,7 @@ internal sealed class SigningPipelineFactory
     private readonly ICertificateVerifier _certificateVerifier;
     private readonly ILoggerFactory _loggerFactory;
     private readonly TimeProvider _timeProvider;
+    private bool _warnedNoSigningConfig;
 
     public SigningPipelineFactory(
         SigstoreSigningOptions options,
@@ -49,7 +50,26 @@ internal sealed class SigningPipelineFactory
             return pinned;
         }
 
-        byte[] config = await _tufClient.FetchTargetAsync(TufClient.SigningConfigTargetName, cancellationToken).ConfigureAwait(false);
+        byte[] config;
+        try
+        {
+            config = await _tufClient.FetchTargetAsync(TufClient.SigningConfigTargetName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NotSupportedException)
+        {
+            // A custom ITufClient written before FetchTargetAsync existed: keep the 1.x behaviour (fixed endpoints).
+            if (!_warnedNoSigningConfig)
+            {
+                _warnedNoSigningConfig = true;
+                _loggerFactory.CreateLogger<SigningPipelineFactory>().LogWarning(
+                    "The registered ITufClient does not implement FetchTargetAsync, so the Sigstore signing config cannot be read; signing with {FulcioUrl} and {RekorUrl} (Rekor API v1, no timestamp authority). Implement FetchTargetAsync or set SigstoreSigningOptions.Services.",
+                    _options.FulcioUrl,
+                    _options.RekorUrl);
+            }
+
+            return new SigningServices(_options.FulcioUrl, _options.RekorUrl, 1, null);
+        }
+
         return SigningServices.FromSigningConfig(Encoding.UTF8.GetString(config), _timeProvider.GetUtcNow());
     }
 

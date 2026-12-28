@@ -77,7 +77,8 @@ internal static class CliCommands
                 parsed.Has("--staging"),
                 CancellationToken.None).ConfigureAwait(false);
             await File.WriteAllTextAsync(bundlePath, result.BundleJson).ConfigureAwait(false);
-            Console.WriteLine($"Signed {file} as {result.Identity.Subject} ({result.Identity.OidcIssuer})");
+            string identity = result.Identity.SubjectAlternativeNames.Count > 0 ? result.Identity.SubjectAlternativeNames[0] : result.Identity.Subject;
+            Console.WriteLine($"Signed {file} as {identity} ({result.Identity.OidcIssuer})");
             Console.WriteLine($"Bundle: {bundlePath}");
             return 0;
         }

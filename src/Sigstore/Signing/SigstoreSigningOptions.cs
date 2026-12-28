@@ -76,7 +76,8 @@ public sealed class SigstoreSigningOptions
     /// <remarks>
     /// The signing config comes from the TUF repository configured with
     /// <c>AddSigstore(tuf =&gt; ...)</c>; a custom <see cref="ITufClient"/> must implement
-    /// <see cref="ITufClient.FetchTargetAsync"/>.
+    /// <see cref="ITufClient.FetchTargetAsync"/>; one that does not falls back to <see cref="FulcioUrl"/> and
+    /// <see cref="RekorUrl"/> (API v1) with a logged warning.
     /// </remarks>
     public bool UseSigningConfig { get; set; } = true;
 

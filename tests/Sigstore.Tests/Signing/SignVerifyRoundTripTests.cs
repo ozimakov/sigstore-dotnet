@@ -47,6 +47,8 @@ public sealed class SignVerifyRoundTripTests
 
         Assert.True(verification.IsSuccess);
         Assert.Equal(RoundTripFixture.Subject, verification.SignerIdentity.Subject);
+        Assert.Equal([RoundTripFixture.Subject], signing.Identity.SubjectAlternativeNames);
+        Assert.Equal("push", signing.Identity.Extensions[FulcioOids.BuildTrigger]);
     }
 
     [Fact]

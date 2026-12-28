@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Signing uses the Sigstore signing config.** `Signer` (via `AddSigstoreSigning`) now reads `signing_config.v0.2.json` from the configured TUF repository and selects Fulcio, Rekor (v2 preferred, v1 fallback), and the RFC 3161 timestamp authority by validity window and API version, as sigstore-python, sigstore-go, and cosign do. Production bundles now include a signed timestamp, and signing follows Sigstore's move to Rekor v2 without code changes. Staging via `AddSigstore(tuf => tuf.MetadataUrl = TufClientOptions.StagingMetadataUrl)` signs with staging Rekor v2.
 - `SigningServices` (endpoints incl. Rekor API version and TSA) with `SigningServices.FromSigningConfig(json, now)`; `SigstoreSigningOptions.Services`, `TsaUrl`, and `UseSigningConfig`.
 - `ITufClient.FetchTargetAsync` (default interface method; `TufClient` implements it). `TufClient` caches verified targets in memory by hash.
+- `SigningResult.Identity` now also carries `SubjectAlternativeNames` and `Extensions` (`Subject` is still the token's `sub`).
 - Batch signing adds TSA timestamps when a timestamp authority is configured.
 - **Certificate extension policies.** `VerificationPolicy.RequireExtension(oid, value)` requires Fulcio build/source claims (commit digest, ref, trigger, runner environment, workflow, …); chained requirements must all match. `FulcioOids` names the Fulcio OIDs, and `SignerIdentity.Extensions` exposes the certificate's values (`X509Extensions.GetFulcioExtensions`).
 - **CLI `sign` and `verify` commands** with cosign-style flags: ambient GitHub Actions / `SIGSTORE_ID_TOKEN` token, default bundle path `FILE.sigstore.json`, `--github-repository`/`--github-ref`/`--github-workflow`, `--certificate-github-workflow-{sha,trigger,ref,repository}`, `--require-extension OID=VALUE`, `--json`, `--help`, `--version`; exit codes 0/1/2. The conformance commands are unchanged. Docs: [Command-line tool](https://sigstore.zimakov.net/articles/cli.html).
@@ -20,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Setting `FulcioUrl`, `RekorUrl`, or `TsaUrl` (or using `SigstoreSigningOptions.Staging()`) pins the endpoints as before (Rekor API v1); custom `IFulcioClient`/`IRekorClient` registrations are used as before. Set `UseSigningConfig = false` to keep the previous fixed production endpoints.
+- Setting `FulcioUrl`, `RekorUrl`, or `TsaUrl` (or using `SigstoreSigningOptions.Staging()`) pins the endpoints as before (Rekor API v1); custom `IFulcioClient`/`IRekorClient` registrations are used as before, and a custom `ITufClient` without `FetchTargetAsync` falls back to the fixed endpoints with a warning. Set `UseSigningConfig = false` to keep the previous fixed production endpoints.
 - Message-signature verification hashes the artifact once instead of twice (saves one full pass over large artifacts).
 - A signed bundle must carry a verifiable signing time: signing fails if Rekor returns no SET and no timestamp authority is configured.
 - Dependabot keeps NuGet packages and GitHub Actions current (weekly, grouped).

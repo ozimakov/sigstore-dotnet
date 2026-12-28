@@ -433,7 +433,11 @@ public sealed class SigningPipeline
 
         X509Extensions.TryGetPrimaryIdentityUri(leaf, out string? sanUri);
 
-        // Prefer the JWT sub claim as the canonical subject (Fulcio copies it into the cert SAN)
-        return new SignerIdentity(issuer, jwtSubject, sanUri);
+        // Subject stays the JWT sub claim (1.x behaviour); the certificate identity verifiers match is in the SANs.
+        return new SignerIdentity(issuer, jwtSubject, sanUri)
+        {
+            SubjectAlternativeNames = X509Extensions.GetSubjectAlternativeNames(leaf),
+            Extensions = X509Extensions.GetFulcioExtensions(leaf),
+        };
     }
 }

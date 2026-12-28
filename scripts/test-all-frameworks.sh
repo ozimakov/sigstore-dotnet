@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DOTNET=${DOTNET_PATH:-/usr/local/share/dotnet/dotnet}
-FRAMEWORKS=("net8.0" "net9.0" "net10.0")
+FRAMEWORKS=("net8.0" "net9.0" "net10.0" "net11.0")
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 echo "==> Using dotnet: $($DOTNET --version)"

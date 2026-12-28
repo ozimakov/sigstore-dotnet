@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **.NET 11 support.** `Sigstore.Net` and the `sigstore-dotnet` conformance tool now also target `net11.0`. The repository builds with the .NET 11 SDK (`global.json`); `net8.0`, `net9.0`, and `net10.0` targets are kept for existing consumers.
+
+### Security
+
+- Updated `System.Security.Cryptography.Pkcs` to 10.0.16 (fixes GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7) and `Microsoft.Extensions.*` to 10.0.16. Both still support `net8.0`+.
+- Dropped the `Microsoft.SourceLink.GitHub` package reference (its transitive `Microsoft.Build.Tasks.Git` 8.0.0 is flagged by GHSA-23fw-v26w-5fgq); Source Link is built into the .NET 8+ SDK, so packages still carry Source Link metadata.
+
+### Changed
+
+- CI builds once with SDK 11 and runs the full test suite against net8.0, net9.0, net10.0, and net11.0 on Linux, Windows, and macOS; it also validates `dotnet pack`.
+
 ## [1.0.3] — 2026-05-02
 
 ### Changed

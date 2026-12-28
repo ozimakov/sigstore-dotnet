@@ -24,7 +24,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.x'
+          dotnet-version: '11.0.x'
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -38,7 +38,7 @@ jobs:
         uses: sigstore/cosign-installer@v3
 
       - name: Publish .NET conformance CLI
-        run: dotnet publish src/Sigstore.Conformance/Sigstore.Conformance.csproj -c Release --framework net10.0 -o sigstore-tool
+        run: dotnet publish src/Sigstore.Conformance/Sigstore.Conformance.csproj -c Release --framework net11.0 -o sigstore-tool
 
       - name: Create test artifacts
         run: |

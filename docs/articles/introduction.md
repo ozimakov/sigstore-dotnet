@@ -34,7 +34,7 @@ The Sigstore project ships first-class clients for [Go](https://github.com/sigst
 
 `sigstore-dotnet` is a pure managed implementation that:
 
-- Runs **everywhere .NET 8 / 9 / 10 runs** — Windows, Linux, macOS, ARM64, container, AOT-compatible.
+- Runs **everywhere .NET 8 / 9 / 10 / 11 runs** — Windows, Linux, macOS, ARM64, container, AOT-compatible.
 - Has **no native binaries**. Cryptography is `System.Security.Cryptography` plus [BouncyCastle.Cryptography](https://www.bouncycastle.org/csharp/) for Ed25519. No P/Invoke, no `unsafe`.
 - Plays naturally with **idiomatic .NET**: `Task<T>` / `async` everywhere, dependency injection via `Microsoft.Extensions.DependencyInjection`, configurable through `IOptions<T>`, logging via `Microsoft.Extensions.Logging.Abstractions`.
 - Is **cross-client interoperable**. Bundles produced by sigstore-dotnet verify cleanly with [cosign](https://github.com/sigstore/cosign) and [sigstore-python](https://github.com/sigstore/sigstore-python), and vice versa. This is checked on every push by an [interop workflow](https://github.com/ozimakov/sigstore-dotnet/blob/main/.github/workflows/interop.yml).

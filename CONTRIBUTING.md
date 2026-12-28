@@ -14,7 +14,7 @@ To report a **security vulnerability**, use [GitHub's private advisory system](h
 
 ## Development setup
 
-**Prerequisites:** .NET SDK 8, 9, and 10 (all three required for multi-TFM builds).
+**Prerequisites:** .NET SDK 11 (pinned in `global.json`) plus the .NET 8, 9, and 10 runtimes to run the tests for every target framework.
 
 ```bash
 git clone https://github.com/ozimakov/sigstore-dotnet.git
@@ -31,7 +31,7 @@ dotnet build sigstore-dotnet.sln -c Release
 bash scripts/test-all-frameworks.sh
 ```
 
-This builds the solution once in Release mode and then runs the test suite against net8.0, net9.0, and net10.0 in sequence. It exits with a non-zero status if any framework fails.
+This builds the solution once in Release mode and then runs the test suite against net8.0, net9.0, net10.0, and net11.0 in sequence. It exits with a non-zero status if any framework fails.
 
 ### Single framework
 

@@ -1,12 +1,12 @@
 ---
 _layout: landing
 title: sigstore-dotnet — Managed .NET client for Sigstore signing and verification
-description: Pure managed .NET client library for Sigstore bundle signing and verification. No native binaries, no unsafe code. .NET 8/9/10. Cross-client interoperable with cosign and sigstore-python. 132/132 conformance tests passing.
+description: Pure managed .NET client library for Sigstore bundle signing and verification. No native binaries, no unsafe code. .NET 8/9/10/11. Cross-client interoperable with cosign and sigstore-python. 132/132 conformance tests passing.
 ---
 
 # sigstore-dotnet
 
-Managed .NET client library for [Sigstore](https://www.sigstore.dev/) bundle signing and verification — pure managed code, no native binaries, no `unsafe`. Targets .NET 8, 9, and 10.
+Managed .NET client library for [Sigstore](https://www.sigstore.dev/) bundle signing and verification — pure managed code, no native binaries, no `unsafe`. Targets .NET 8, 9, 10, and 11.
 
 ## What is Sigstore?
 

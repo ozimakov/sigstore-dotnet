@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net8.0;net9.0;net10.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <RootNamespace>Sigstore</RootNamespace>
     <AssemblyName>Sigstore</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -10,7 +10,7 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <PackageId>Sigstore.Net</PackageId>
-    <Description>Managed .NET client library for signing and verifying Sigstore bundles. Targets .NET 8, 9, and 10. Keyless signing via Fulcio and Rekor, managed-key verification, DSSE/in-toto attestations. Pure managed code — no native binaries.</Description>
+    <Description>Managed .NET client library for signing and verifying Sigstore bundles. Targets .NET 8, 9, 10, and 11. Keyless signing via Fulcio and Rekor, managed-key verification, DSSE/in-toto attestations. Pure managed code — no native binaries.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>

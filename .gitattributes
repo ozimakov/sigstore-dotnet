@@ -4,3 +4,4 @@
 tests/Sigstore.Tests/Fixtures/** -text
 src/Sigstore/Tuf/Embedded/** -text
 *.sigstore.json -text
+benchmarks/Sigstore.Benchmarks/Fixtures/** -text

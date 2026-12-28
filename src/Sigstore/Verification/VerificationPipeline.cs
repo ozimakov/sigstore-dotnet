@@ -952,6 +952,18 @@ public sealed class VerificationPipeline
             throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match message_digest in the bundle.");
         }
 
+        // The artifact was just hashed: with the built-in verifier, check the signature over that digest instead of
+        // hashing the artifact a second time (ECDSA/RSA sign the digest; Ed25519 signs the message itself).
+        if (!key.IsEd25519 && _signatureVerifier is SignatureVerifier)
+        {
+            if (!key.VerifyDigest(computed, sigBytes, hash))
+            {
+                throw new SignatureVerificationException("Step 8 (signature): signature verification failed for the artifact.");
+            }
+
+            return;
+        }
+
         VerifySignature(key, leaf, artifact.Bytes.Span, sigBytes, hash);
     }
 

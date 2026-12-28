@@ -79,8 +79,9 @@ Key conventions:
 2. Make your changes with tests
 3. Run `scripts/test-all-frameworks.sh` to verify all TFMs pass
 4. Update `CHANGELOG.md` under the `[Unreleased]` section
-5. Update `docs/` if your change affects the public API or verification behaviour. Code shown in the docs lives in `samples/Sigstore.Samples` (compiled in CI) and is included by region — edit it there.
-6. Open a pull request — the PR template will guide you through the checklist
+5. For changes on the verification or TUF hot paths, compare [benchmarks](benchmarks/README.md) before and after.
+6. Update `docs/` if your change affects the public API or verification behaviour. Code shown in the docs lives in `samples/Sigstore.Samples` (compiled in CI) and is included by region — edit it there.
+7. Open a pull request — the PR template will guide you through the checklist
 
 **Cryptographic and protocol changes** must reference the relevant specification (RFC, Sigstore client spec, protobuf definitions, or Rekor API documentation) in code comments where the rationale is not obvious.
 

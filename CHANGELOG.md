@@ -15,11 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Batch signing adds TSA timestamps when a timestamp authority is configured.
 - **Certificate extension policies.** `VerificationPolicy.RequireExtension(oid, value)` requires Fulcio build/source claims (commit digest, ref, trigger, runner environment, workflow, …); chained requirements must all match. `FulcioOids` names the Fulcio OIDs, and `SignerIdentity.Extensions` exposes the certificate's values (`X509Extensions.GetFulcioExtensions`).
 - **CLI `sign` and `verify` commands** with cosign-style flags: ambient GitHub Actions / `SIGSTORE_ID_TOKEN` token, default bundle path `FILE.sigstore.json`, `--github-repository`/`--github-ref`/`--github-workflow`, `--certificate-github-workflow-{sha,trigger,ref,repository}`, `--require-extension OID=VALUE`, `--json`, `--help`, `--version`; exit codes 0/1/2. The conformance commands are unchanged. Docs: [Command-line tool](https://sigstore.zimakov.net/articles/cli.html).
+- Benchmarks (`benchmarks/`, BenchmarkDotNet) for bundle verification and TUF refresh, with a published baseline.
 - [ROADMAP.md](ROADMAP.md).
 
 ### Changed
 
 - Setting `FulcioUrl`, `RekorUrl`, or `TsaUrl` (or using `SigstoreSigningOptions.Staging()`) pins the endpoints as before (Rekor API v1); custom `IFulcioClient`/`IRekorClient` registrations are used as before. Set `UseSigningConfig = false` to keep the previous fixed production endpoints.
+- Message-signature verification hashes the artifact once instead of twice (saves one full pass over large artifacts).
 - A signed bundle must carry a verifiable signing time: signing fails if Rekor returns no SET and no timestamp authority is configured.
 - Dependabot keeps NuGet packages and GitHub Actions current (weekly, grouped).
 - The conformance CLI signs through `AddSigstoreSigning` when no trusted root or signing config file is given, so CI exercises the library path against production and staging.

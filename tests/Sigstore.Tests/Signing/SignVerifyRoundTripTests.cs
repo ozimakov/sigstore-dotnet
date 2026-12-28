@@ -397,7 +397,7 @@ public sealed class SignVerifyRoundTripTests
             long integratedTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             string setPayload = "{\"body\":\"" + Convert.ToBase64String(body) + "\",\"integratedTime\":" + integratedTime
                 + ",\"logID\":\"" + Convert.ToHexString(logIdBytes).ToLowerInvariant() + "\",\"logIndex\":0}";
-            byte[] setSignature = _rekorKey.SignData(Encoding.UTF8.GetBytes(setPayload), HashAlgorithmName.SHA256);
+            byte[] setSignature = _rekorKey.SignData(Encoding.UTF8.GetBytes(setPayload), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence); // Rekor signs SETs in DER
 
             return new TransparencyLogEntry
             {

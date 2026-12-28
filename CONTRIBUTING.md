@@ -95,9 +95,12 @@ feat: add ForOciArtifact verification policy
 docs: document RFC 3161 timestamp validation in architecture.md
 ```
 
-## Release process (maintainers)
+## Release process
 
-1. Update `CHANGELOG.md` — move items from `[Unreleased]` to a new `[X.Y.Z]` section with today's date
-2. Update the `[Unreleased]` and `[X.Y.Z]` diff links at the bottom of `CHANGELOG.md`
+Releases are automatic. To release `X.Y.Z`:
+
+1. Update `CHANGELOG.md`: move items from `[Unreleased]` to a new `## [X.Y.Z] — YYYY-MM-DD` section and update the diff links at the bottom
+2. Set `<Version>X.Y.Z</Version>` in `Directory.Build.props` (semver: no public API removed → minor or patch)
 3. Merge to `main`
-4. Create a GitHub Release with tag `vX.Y.Z` and title `vX.Y.Z` — the release workflow publishes both NuGet packages automatically
+
+The [release workflow](.github/workflows/release.yml) sees a version without a `vX.Y.Z` tag, builds and tests every target, packs and attests both packages, pushes them to NuGet (trusted publishing), and creates the `vX.Y.Z` tag and GitHub Release with the CHANGELOG section as notes. It fails without publishing if the CHANGELOG section is missing. Publishing a GitHub Release by hand still triggers the same workflow

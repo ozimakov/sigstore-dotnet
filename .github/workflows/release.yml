@@ -1,26 +1,79 @@
 name: Release
 
+# Releases without a manual step: when a commit on main changes the version in Directory.Build.props to one that
+# has no tag yet and CHANGELOG.md has a "## [X.Y.Z]" section for it, this workflow builds, tests, packs, attests,
+# pushes to NuGet (trusted publishing, which is bound to this file name), then creates the vX.Y.Z tag and GitHub
+# Release with the CHANGELOG section as notes. A release created with GITHUB_TOKEN does not trigger this workflow
+# again. Publishing a release by hand still works (the "release: published" path).
 on:
+  push:
+    branches: [main]
+    paths: [Directory.Build.props, .github/workflows/release.yml]
   release:
     types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
     name: Build, test, and publish to NuGet
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       attestations: write
       id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.ref_name }}"
+            echo "VERSION=${TAG#v}" >> "$GITHUB_OUTPUT"
+            echo "CREATE_RELEASE=false" >> "$GITHUB_OUTPUT"
+            echo "PUBLISH=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          VERSION=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "CREATE_RELEASE=true" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION is already tagged; nothing to release."
+            echo "PUBLISH=false" >> "$GITHUB_OUTPUT"
+          elif ! grep -q "^## \[$VERSION\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' section; add release notes before bumping the version."
+            exit 1
+          else
+            echo "Releasing v$VERSION."
+            echo "PUBLISH=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Release notes
+        if: steps.version.outputs.PUBLISH == 'true' && steps.version.outputs.CREATE_RELEASE == 'true'
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > release-notes.md
+          printf '\n**Full changelog:** https://github.com/%s/blob/v%s/CHANGELOG.md\n' "${{ github.repository }}" "$VERSION" >> release-notes.md
+          cat release-notes.md
 
       - name: Setup .NET
+        if: steps.version.outputs.PUBLISH == 'true'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
@@ -29,16 +82,12 @@ jobs:
             10.0.x
             11.0.x
 
-      - name: Extract version from tag
-        id: version
-        run: |
-          TAG="${{ github.ref_name }}"
-          echo "VERSION=${TAG#v}" >> "$GITHUB_OUTPUT"
-
       - name: Restore
+        if: steps.version.outputs.PUBLISH == 'true'
         run: dotnet restore sigstore-dotnet.sln
 
       - name: Build
+        if: steps.version.outputs.PUBLISH == 'true'
         run: >
           dotnet build sigstore-dotnet.sln
           --configuration Release
@@ -47,6 +96,7 @@ jobs:
           --nologo
 
       - name: Test
+        if: steps.version.outputs.PUBLISH == 'true'
         run: >
           dotnet test sigstore-dotnet.sln
           --configuration Release
@@ -55,6 +105,7 @@ jobs:
           --logger "console;verbosity=minimal"
 
       - name: Pack
+        if: steps.version.outputs.PUBLISH == 'true'
         run: |
           dotnet pack src/Sigstore/Sigstore.csproj \
             --configuration Release \
@@ -70,11 +121,13 @@ jobs:
             --nologo
 
       - name: Attest build provenance
+        if: steps.version.outputs.PUBLISH == 'true'
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: ./nupkgs/*.nupkg
 
       - name: Push to NuGet.org
+        if: steps.version.outputs.PUBLISH == 'true'
         run: |
           OIDC_TOKEN=$(curl -fsSL \
             -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
@@ -91,3 +144,14 @@ jobs:
             --api-key "$API_KEY" \
             --source https://api.nuget.org/v3/index.json \
             --skip-duplicate
+
+      - name: Create tag and GitHub Release
+        if: steps.version.outputs.PUBLISH == 'true' && steps.version.outputs.CREATE_RELEASE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.version.outputs.VERSION }}"
+          gh release create "v$VERSION" ./nupkgs/*.nupkg \
+            --target "${{ github.sha }}" \
+            --title "v$VERSION" \
+            --notes-file release-notes.md

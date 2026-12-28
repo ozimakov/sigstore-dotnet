@@ -60,7 +60,7 @@ jobs:
         run: dotnet pack src/Sigstore/Sigstore.csproj --configuration Release --no-build --output ./nupkgs
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@v7
         if: matrix.os == 'ubuntu-latest'
         with:
           files: '**/coverage.cobertura.xml'

@@ -1,0 +1,6 @@
+* text=auto
+
+# Signed / hashed metadata must keep its exact bytes on every platform.
+tests/Sigstore.Tests/Fixtures/** -text
+src/Sigstore/Tuf/Embedded/** -text
+*.sigstore.json -text

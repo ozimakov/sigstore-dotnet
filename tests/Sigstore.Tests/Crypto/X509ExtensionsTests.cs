@@ -56,6 +56,23 @@ public sealed class X509ExtensionsTests
     }
 
     [Fact]
+    public void GetSubjectAlternativeNames_ReturnsEmailAndUri()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var req = new CertificateRequest("CN=test", key, HashAlgorithmName.SHA256);
+        var sanBuilder = new SubjectAlternativeNameBuilder();
+        sanBuilder.AddEmailAddress("sa@project.iam.gserviceaccount.com");
+        sanBuilder.AddUri(new Uri("https://example.com/identity"));
+        req.CertificateExtensions.Add(sanBuilder.Build());
+        using X509Certificate2 cert = req.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        IReadOnlyList<string> names = X509Extensions.GetSubjectAlternativeNames(cert);
+
+        Assert.Equal(new[] { "sa@project.iam.gserviceaccount.com", "https://example.com/identity" }, names);
+    }
+
+    [Fact]
     public void TryGetFulcioStringExtension_PresentOctetStringWrappedUtf8_DecodesValue()
     {
         using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

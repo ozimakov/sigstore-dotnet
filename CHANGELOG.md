@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-28
+
 ### Added
 
 - **Signing uses the Sigstore signing config.** `Signer` (via `AddSigstoreSigning`) now reads `signing_config.v0.2.json` from the configured TUF repository and selects Fulcio, Rekor (v2 preferred, v1 fallback), and the RFC 3161 timestamp authority by validity window and API version, as sigstore-python, sigstore-go, and cosign do. Production bundles now include a signed timestamp, and signing follows Sigstore's move to Rekor v2 without code changes. Staging via `AddSigstore(tuf => tuf.MetadataUrl = TufClientOptions.StagingMetadataUrl)` signs with staging Rekor v2.
@@ -254,7 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Multi-target support for .NET 8, 9, and 10
 - `Sigstore.Net.Conformance` — CLI tool implementing the [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) test protocol, published as a .NET global tool
 
-[Unreleased]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.3...v1.1.0
 [1.0.3]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/ozimakov/sigstore-dotnet/compare/v1.0.1...v1.0.2

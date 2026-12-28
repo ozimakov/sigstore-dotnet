@@ -63,7 +63,7 @@ jobs:
   # Official cross-client test suite against Sigstore production (needs an OIDC token for signing tests,
   # which pull requests from forks do not get).
   conformance:
-    needs: build
+    # Independent of the build matrix: a queued macOS runner must not hold back the cross-client suites.
     # Needs a GitHub OIDC token: skipped for fork and Dependabot PRs (it runs on main after merge).
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     permissions:
@@ -73,7 +73,7 @@ jobs:
 
   # Sign/verify round trips against sigstore-python and cosign.
   interop:
-    needs: build
+    # Independent of the build matrix: a queued macOS runner must not hold back the cross-client suites.
     # Needs a GitHub OIDC token: skipped for fork and Dependabot PRs (it runs on main after merge).
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     permissions:

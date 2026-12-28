@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # One PR per week for routine updates; security updates still arrive individually.
+      library:
+        patterns: ["BouncyCastle.Cryptography", "Google.Protobuf", "Grpc.Tools", "Microsoft.Extensions.*", "System.Security.Cryptography.Pkcs"]
+        update-types: [minor, patch]
+      test:
+        patterns: ["Microsoft.NET.Test.Sdk", "xunit*", "coverlet.*"]
+    ignore:
+      # New major versions of the runtime-aligned packages can drop net8.0/net9.0 support; take them deliberately.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Security.Cryptography.Pkcs"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

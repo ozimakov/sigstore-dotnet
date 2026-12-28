@@ -64,7 +64,8 @@ jobs:
   # which pull requests from forks do not get).
   conformance:
     needs: build
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Needs a GitHub OIDC token: skipped for fork and Dependabot PRs (it runs on main after merge).
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     permissions:
       contents: read
       id-token: write
@@ -73,7 +74,8 @@ jobs:
   # Sign/verify round trips against sigstore-python and cosign.
   interop:
     needs: build
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # Needs a GitHub OIDC token: skipped for fork and Dependabot PRs (it runs on main after merge).
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
     permissions:
       contents: read
       id-token: write

@@ -27,4 +27,5 @@ coverage.*
 # Git worktrees
 .worktrees/
 docs/_site/
-docs/api/
+docs/api/*
+!docs/api/index.md

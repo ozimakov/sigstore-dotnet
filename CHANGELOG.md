@@ -10,6 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **.NET 11 support.** `Sigstore.Net` and the `sigstore-dotnet` conformance tool now also target `net11.0`. The repository builds with the .NET 11 SDK (`global.json`); `net8.0`, `net9.0`, and `net10.0` targets are kept for existing consumers.
+- **Spec-compliant TUF client.** `TufClient` now follows the TUF client workflow: it starts from the Sigstore root embedded in the package (production v16, staging v15), walks root rotations with old/new threshold checks, enforces expiry, rollback, consistent-snapshot versions, and role/target hashes and lengths, and caches verified metadata on disk. Configure it with the new `TufClientOptions` (`MetadataUrl`, `TargetsUrl`, `InitialRootJson`, `CacheDirectory`, `RefreshInterval`, staging preset) via `AddSigstore(tuf => ...)`. `TufClient.FetchTargetAsync` returns any verified target (for example `signing_config.v0.2.json`).
+- **Digest verification for sha384/sha512.** New `ArtifactDigest` type and `Verifier.VerifyAsync(bundle, ArtifactDigest, ...)` / `VerifyWithKeyAsync(bundle, ArtifactDigest, ...)` overloads.
+- `SignerIdentity.SubjectAlternativeNames` lists all identities in the certificate SAN.
+- ECDSA P-384/P-521 keys for signatures, SETs, and checkpoints (the hash follows the key size).
+- Conformance CLI: `sign-bundle --in-toto` and `--staging`; service URLs (Fulcio, Rekor v1/v2, TSA) are selected from the TUF signing config.
+- Documentation site redesign (landing page, Verification article, API index) with code samples compiled in CI (`samples/Sigstore.Samples`).
+
+### Fixed
+
+- **Certificate identity** is now the SAN (e-mail, URI, or Fulcio `otherName`). E-mail SANs were ignored and the token-subject extension was preferred, so service-account and personal certificates did not match `ForExact` policies.
+- **`VerificationPolicy.ForGitHubActions`** now matches the workflow SAN URI `https://github.com/{repo}/.github/workflows/{workflow}@{ref}`. It previously expected a `repo:…:ref:…` string that Fulcio certificates do not carry, so it never matched.
+- **Transparency log checks are strict**: the log entry must come from a log in the trusted root (matched by log ID, no fallback), inside that log's validity period, and its body (`hashedrekord` 0.0.1/0.0.2 incl. Rekor v2 DSSE, `dsse` 0.0.1/0.0.2, `intoto` 0.0.2) must name the bundle's digest, signature, and certificate or key. Unknown or malformed bodies are rejected.
+- Digest-mode verification of `messageSignature` bundles now also verifies the signature over the digest.
+- Rekor v1 DSSE uploads failed with HTTP 400: the envelope is now sent as a JSON string, as the `dsse` 0.0.1 schema requires. Rekor v2 DSSE entries are logged as `hashedrekord` over the PAE.
+- Signed TUF fixtures and embedded roots keep their exact bytes on Windows checkouts (`.gitattributes`).
 
 ### Security
 
@@ -19,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - CI builds once with SDK 11 and runs the full test suite against net8.0, net9.0, net10.0, and net11.0 on Linux, Windows, and macOS; it also validates `dotnet pack`.
+- sigstore-conformance updated to v0.0.30 (157 tests, all passing on every target framework). Conformance and interop now run from the CI workflow on every push and same-repo pull request, plus weekly; interop derives the expected certificate identity from the OIDC token.
+- Unit tests no longer need network access.
 
 ## [1.0.3] — 2026-05-02
 

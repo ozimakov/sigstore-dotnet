@@ -25,7 +25,7 @@ dotnet build sigstore-dotnet.sln -c Release
 
 ## Running tests
 
-### Unit tests (all three TFMs)
+### Unit tests (all TFMs)
 
 ```bash
 bash scripts/test-all-frameworks.sh
@@ -49,15 +49,19 @@ dotnet test tests/Sigstore.Integration.Tests --framework net10.0 --nologo
 
 ### Conformance tests
 
-The [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) suite tests interoperability against other Sigstore clients. Conformance tests run automatically on the weekly schedule defined in `.github/workflows/conformance.yml`. To run them locally:
+The [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) suite and the cosign/sigstore-python interop tests run from the CI workflow on every push to this repository and on same-repo pull requests (they need a GitHub OIDC token, so they are skipped for forks). To run the verification tests locally:
 
 ```bash
-# Build and publish the conformance CLI
-dotnet publish src/Sigstore.Conformance -c Release -o ./sigstore-tool
+# Build the conformance CLI
+dotnet publish src/Sigstore.Conformance -c Release -f net10.0 -o ./sigstore-tool
 
-# Run the conformance suite (requires Python and sigstore-conformance installed)
-# See https://github.com/sigstore/sigstore-conformance for setup instructions
+# Install and run the suite (Python 3)
+git clone --branch v0.0.30 https://github.com/sigstore/sigstore-conformance
+pip install -r sigstore-conformance/requirements.txt
+pytest sigstore-conformance/test --entrypoint "$PWD/sigstore-tool/sigstore-dotnet" --skip-signing
 ```
+
+Signing tests need a live identity token and are easiest to run in CI.
 
 ## Code style
 
@@ -73,9 +77,9 @@ Key conventions:
 
 1. Fork the repository and create a branch from `main`
 2. Make your changes with tests
-3. Run `scripts/test-all-frameworks.sh` to verify all three TFMs pass
+3. Run `scripts/test-all-frameworks.sh` to verify all TFMs pass
 4. Update `CHANGELOG.md` under the `[Unreleased]` section
-5. Update `docs/` if your change affects the public API or verification behaviour
+5. Update `docs/` if your change affects the public API or verification behaviour. Code shown in the docs lives in `samples/Sigstore.Samples` (compiled in CI) and is included by region — edit it there.
 6. Open a pull request — the PR template will guide you through the checklist
 
 **Cryptographic and protocol changes** must reference the relevant specification (RFC, Sigstore client spec, protobuf definitions, or Rekor API documentation) in code comments where the rationale is not obvious.

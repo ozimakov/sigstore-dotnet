@@ -1,90 +1,60 @@
 ---
 title: Getting Started with sigstore-dotnet
-description: Install Sigstore.Net, sign your first artifact, and verify a bundle. Covers DI registration, IOptions configuration, and the minimum code to sign or verify in .NET.
+description: Install Sigstore.Net, verify a Sigstore bundle, and sign artifacts keylessly from .NET. Dependency injection setup, identity policies, digests, managed keys, staging, and offline trust roots.
 ---
 
 # Getting Started
 
-## Installation
+## Install
 
-```
+```shell
 dotnet add package Sigstore.Net
 ```
 
-## Verification with dependency injection
+The package targets .NET 8, 9, 10, and 11 and has no native dependencies.
 
-```csharp
-// Program.cs
-builder.Services.AddSigstore();
-```
+## Verify a bundle
 
-```csharp
-public class MyService(Verifier verifier)
-{
-    public async Task VerifyAsync(string bundleJson, byte[] artifact)
-    {
-        VerificationPolicy policy = VerificationPolicy.ForGitHubActions(
-            issuer: "https://token.actions.githubusercontent.com",
-            repository: "my-org/my-repo");
+Register the services once:
 
-        VerificationResult result = await verifier.VerifyAsync(
-            bundleJson, artifact, policy, CancellationToken.None);
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#register-verification)]
 
-        Console.WriteLine($"Verified. Signed by: {result.Identity.Subject}");
-    }
-}
-```
+Inject `Verifier` and verify a bundle (`*.sigstore.json`) against the artifact and an identity policy:
 
-## Signing with dependency injection
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#verify-github-actions)]
 
-```csharp
-builder.Services.AddSigstoreSigning(options =>
-{
-    options.TokenProvider = new StaticTokenProvider(myOidcToken);
-});
-```
+On success `VerifyAsync` returns a `VerificationResult`; on any failure it throws a subclass of `SigstoreException` — there is no "soft fail" result to forget to check.
 
-```csharp
-public class MyService(Signer signer)
-{
-    public async Task SignAsync(byte[] artifact)
-    {
-        SigningResult result = await signer.SignAsync(artifact, CancellationToken.None);
-        await File.WriteAllTextAsync("artifact.sigstore.json", result.BundleJson);
-    }
-}
-```
+The trusted root (Fulcio CAs, Rekor and CT log keys, TSAs) is fetched from the Sigstore [TUF](https://theupdateframework.io/) repository on first use, verified from the root embedded in the package, and cached on disk. See [Verification](verification.md) for policies, digests, managed keys, and offline use.
 
-## Managed-key verification
+## Sign an artifact
 
-```csharp
-string publicKeyPem = await File.ReadAllTextAsync("cosign.pub");
+Signing needs an OIDC identity token. In GitHub Actions (with `permissions: id-token: write`) the token is obtained automatically, and the `SIGSTORE_ID_TOKEN` environment variable is honored everywhere; otherwise supply one:
 
-VerificationResult result = await verifier.VerifyWithKeyAsync(
-    bundleJson, artifact, publicKeyPem,
-    trustedRootJson: trustedRoot,
-    CancellationToken.None);
-```
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#register-signing)]
 
-## Batch signing
+Sign bytes and write the bundle:
 
-Sign multiple artifacts with a single OIDC token and certificate:
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#sign-blob)]
 
-```csharp
-byte[][] artifacts = { fileA, fileB, fileC };
-IReadOnlyList<SigningResult> results = await signer.SignBatchAsync(
-    artifacts, CancellationToken.None);
-```
+Sign an in-toto attestation as a DSSE envelope:
 
-## Staging environment
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#sign-dsse)]
 
-For testing against non-production Sigstore infrastructure:
+Sign several artifacts with one token and one certificate:
 
-```csharp
-builder.Services.AddSigstoreSigning(options =>
-{
-    var staging = SigstoreSigningOptions.Staging();
-    options.FulcioUrl = staging.FulcioUrl;
-    options.RekorUrl = staging.RekorUrl;
-});
-```
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#sign-batch)]
+
+Bundles are standard Sigstore bundles (v0.3): `cosign verify-blob --bundle`, `sigstore-python verify`, and every other conformant client accept them. See [Cosign Integration](cosign-integration.md).
+
+## Staging
+
+Use the Sigstore staging instance for tests that must not write to the production transparency log:
+
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#register-staging)]
+
+## Next steps
+
+- [Verification](verification.md) — policies, digest and managed-key modes, offline trust roots, error handling
+- [Architecture](architecture.md) — what each verification and signing step checks
+- [API reference](xref:Sigstore.Verification.Verifier)

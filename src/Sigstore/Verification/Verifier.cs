@@ -77,6 +77,21 @@ public sealed class Verifier
     }
 
     /// <summary>
+    /// Verifies a Sigstore bundle against a pre-computed artifact digest, fetching the trusted root via TUF.
+    /// </summary>
+    /// <param name="bundleJson">Bundle JSON text.</param>
+    /// <param name="artifactDigest">Artifact digest, e.g. <c>ArtifactDigest.Parse("sha256:...")</c>.</param>
+    /// <param name="policy">Identity policy.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Verification result.</returns>
+    public Task<VerificationResult> VerifyAsync(
+        string bundleJson,
+        ArtifactDigest artifactDigest,
+        VerificationPolicy policy,
+        CancellationToken cancellationToken)
+        => VerifyAsync(bundleJson, artifactDigest, policy, trustedRootJson: null, cancellationToken);
+
+    /// <summary>
     /// Verifies a Sigstore bundle against a pre-computed artifact digest (for example <c>sha256:&lt;hex&gt;</c>)
     /// instead of the artifact bytes. For DSSE in-toto bundles the digest is matched against the statement subjects.
     /// </summary>

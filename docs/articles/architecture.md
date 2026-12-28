@@ -70,19 +70,20 @@ Enterprise .NET deployments often disallow native/P-Invoke cryptographic librari
 
 ## TUF trust bootstrap
 
-The Public Good Instance trusted root is obtained from `tuf-repo-cdn.sigstore.dev` using a minimal TUF workflow:
+The trusted root (`trusted_root.json`) and signing config (`signing_config.v0.2.json`) are TUF targets of the Sigstore repository (`tuf-repo-cdn.sigstore.dev`, or staging). `TufClient` implements the [TUF client workflow](https://theupdateframework.github.io/specification/latest/#detailed-client-workflow):
 
-1. Bootstrap from a pinned versioned `*.root.json` (updated as the upstream repository rotates roots).
-2. Verify `timestamp.json`, `*.snapshot.json`, and `*.targets.json` signatures using keys from the trusted root metadata.
-3. Download `trusted_root.json` from the `targets/` path referenced by the SHA-256 name in `targets.json`.
+1. Load trusted root metadata: the newest cached root that verifies, else the root embedded in the package (`Tuf/Embedded/*.root.json`) or `TufClientOptions.InitialRootJson`.
+2. Walk `N+1.root.json` updates, each signed by a threshold of both the old and the new root keys; reject expired final roots; discard cached timestamp/snapshot after key rotation.
+3. Fetch `timestamp.json`, then the snapshot and targets versions it names (consistent snapshots), checking thresholds, expiry, version rollback, and the hashes and lengths of each role.
+4. Download the target by hash and verify its length and digests.
+
+Verified metadata is cached under `TufClientOptions.CacheDirectory` and re-checked after `RefreshInterval`.
 
 ## Conformance runner
 
 `Sigstore.Conformance` is packaged as a .NET global tool (`PackAsTool`) with command name `sigstore-dotnet`. It wires CLI flags to `Verifier` and is the binary exercised by `sigstore/sigstore-conformance`.
 
-## Deferred (v0.4+)
+## Not in scope
 
 - **KMS** integrations and key management.
-- **OCI** image verification helpers.
-- **Benchmarks** and extended test vectors.
-- **Conformance signing** — wire `sign-bundle` into the conformance runner.
+- **OCI** registry access — use [cosign](cosign-integration.md) for container images; bundles are interoperable.

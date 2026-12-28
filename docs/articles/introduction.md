@@ -34,11 +34,11 @@ The Sigstore project ships first-class clients for [Go](https://github.com/sigst
 
 `sigstore-dotnet` is a pure managed implementation that:
 
-- Runs **everywhere .NET 8 / 9 / 10 / 11 runs** — Windows, Linux, macOS, ARM64, container, AOT-compatible.
+- Runs **everywhere .NET 8 / 9 / 10 / 11 runs** — Windows, Linux, macOS, ARM64, and containers.
 - Has **no native binaries**. Cryptography is `System.Security.Cryptography` plus [BouncyCastle.Cryptography](https://www.bouncycastle.org/csharp/) for Ed25519. No P/Invoke, no `unsafe`.
-- Plays naturally with **idiomatic .NET**: `Task<T>` / `async` everywhere, dependency injection via `Microsoft.Extensions.DependencyInjection`, configurable through `IOptions<T>`, logging via `Microsoft.Extensions.Logging.Abstractions`.
+- Plays naturally with **idiomatic .NET**: `Task<T>` / `async` everywhere, dependency injection via `Microsoft.Extensions.DependencyInjection`, `IHttpClientFactory` for HTTP, logging via `Microsoft.Extensions.Logging.Abstractions`.
 - Is **cross-client interoperable**. Bundles produced by sigstore-dotnet verify cleanly with [cosign](https://github.com/sigstore/cosign) and [sigstore-python](https://github.com/sigstore/sigstore-python), and vice versa. This is checked on every push by an [interop workflow](https://github.com/ozimakov/sigstore-dotnet/blob/main/.github/workflows/interop.yml).
-- Passes the **full** [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) test suite — 132 tests, zero xfails — across all three target frameworks.
+- Passes the **full** [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) test suite (v0.0.30, 157 tests) on all four target frameworks.
 
 ## How it works
 
@@ -61,21 +61,20 @@ The library reads and writes the [Sigstore bundle format](https://docs.sigstore.
 
 ### Trust model
 
-Trusted Fulcio CAs, Rekor keys, CT log keys, and Timestamp Authority chains are loaded from a `TrustedRoot` JSON document. By default, the library bootstraps this from the Sigstore Public Good Instance's [TUF repository](https://tuf-repo-cdn.sigstore.dev/) on first use. For air-gapped environments, custom trusted roots can be supplied directly. A staging preset (`SigstoreSigningOptions.Staging()`) is included for testing against the [Sigstore staging environment](https://docs.sigstore.dev/system_config/staging/).
+Trusted Fulcio CAs, Rekor keys, CT log keys, and Timestamp Authority chains are loaded from a `TrustedRoot` JSON document. By default, the library fetches it from the Sigstore Public Good Instance's [TUF repository](https://tuf-repo-cdn.sigstore.dev/) with a spec-compliant TUF client that starts from root metadata embedded in the package and caches verified metadata on disk. For air-gapped environments, custom trusted roots can be supplied directly. A staging preset (`SigstoreSigningOptions.Staging()`) is included for testing against the [Sigstore staging environment](https://docs.sigstore.dev/system_config/staging/).
 
 ## Conformance and interop testing
 
 Cryptographic libraries are easy to write and hard to write *correctly*. sigstore-dotnet treats correctness as a first-class concern:
 
-- **Conformance.** [sigstore-conformance v0.0.25](https://github.com/sigstore/sigstore-conformance) is the official cross-client test suite. The project's [Conformance workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/conformance.yml) runs the suite on every push to `main` against .NET 8, 9, and 10. Current state: **132 passed, 0 xfailed**.
-- **Interop.** A separate [Interop workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/interop.yml) signs an artifact with sigstore-dotnet and verifies with [sigstore-python](https://github.com/sigstore/sigstore-python) and [cosign](https://github.com/sigstore/cosign), then signs with each of those clients and verifies with sigstore-dotnet. Both `message_signature` and DSSE in-toto attestations are exercised in both directions, plus negative cases (tampered signatures, wrong identity, wrong issuer). 15 cases total.
-- **Unit tests.** 82 tests across the core types: bundle parsing, DSSE pre-authentication encoding, certificate identity matchers, signed-note parsing, signature algorithms (ECDSA, RSA, Ed25519), and the dependency injection extensions.
-
-The whole thing builds and tests in under three minutes per framework.
+- **Conformance.** [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) v0.0.30 is the official cross-client test suite, signing against the real production and staging infrastructure and verifying a large corpus of valid and malicious bundles. The [CI workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/ci.yml) runs it on every push against .NET 8, 9, 10, and 11: **157 passed**.
+- **Interop.** An [interop workflow](https://github.com/ozimakov/sigstore-dotnet/blob/main/.github/workflows/interop.yml) signs an artifact with sigstore-dotnet and verifies with [sigstore-python](https://github.com/sigstore/sigstore-python) and [cosign](https://github.com/sigstore/cosign), then signs with each of those clients and verifies with sigstore-dotnet. Both `message_signature` and DSSE in-toto attestations are exercised in both directions, plus negative cases (tampered signatures, wrong identity, wrong issuer). It also runs on every push.
+- **Unit tests.** Bundle parsing, DSSE pre-authentication encoding, identity policies, signed notes and checkpoints, transparency-log entry checks, the TUF client (against recorded repository fixtures: rotation, thresholds, expiry, tampering), signature algorithms, and signing round trips — on Linux, Windows, and macOS.
 
 ## Where to next
 
 - [Getting Started](getting-started.md) — install, set up DI, sign and verify your first artifact.
+- [Verification](verification.md) — identity policies, digests, managed keys, offline trust roots.
 - [Cosign Integration](cosign-integration.md) — workflow for container image signatures via cosign.
 - [Architecture](architecture.md) — the verification and signing pipelines step-by-step.
 - [API Reference](xref:Sigstore.Verification.Verifier) — auto-generated from XML doc comments.

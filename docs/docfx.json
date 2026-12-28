@@ -3,7 +3,9 @@
     {
       "src": [
         {
-          "files": ["src/Sigstore/Sigstore.csproj"],
+          "files": [
+            "src/Sigstore/Sigstore.csproj"
+          ],
           "src": ".."
         }
       ],
@@ -16,15 +18,30 @@
   "build": {
     "content": [
       {
-        "files": ["api/**.yml", "api/index.md"]
+        "files": [
+          "api/**.yml",
+          "api/index.md"
+        ]
       },
       {
-        "files": ["articles/**.md", "articles/**.yml", "*.md", "toc.yml"]
+        "files": [
+          "articles/**.md",
+          "articles/**.yml",
+          "*.md",
+          "toc.yml"
+        ]
       }
     ],
     "resource": [
       {
-        "files": ["images/**", "logo.svg", "favicon.svg", "og-image.png", "CNAME", "robots.txt"]
+        "files": [
+          "images/**",
+          "logo.svg",
+          "favicon.svg",
+          "og-image.png",
+          "CNAME",
+          "robots.txt"
+        ]
       }
     ],
     "dest": "_site",
@@ -40,8 +57,8 @@
       "_appFaviconPath": "favicon.svg",
       "_appFooter": "sigstore-dotnet — <a href=\"https://github.com/ozimakov/sigstore-dotnet/blob/main/LICENSE\">Apache 2.0 License</a> — Built with <a href=\"https://dotnet.github.io/docfx\">DocFX</a>",
       "_baseUrl": "https://sigstore.zimakov.net/",
-      "_description": "Managed .NET client library for Sigstore bundle signing and verification — pure managed code, no native binaries. Targets .NET 8, 9, 10, and 11. Cross-client interoperable with cosign and sigstore-python.",
-      "_jsonLd": "{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareSourceCode\",\"name\":\"sigstore-dotnet\",\"description\":\"Managed .NET client library for Sigstore bundle signing and verification.\",\"codeRepository\":\"https://github.com/ozimakov/sigstore-dotnet\",\"programmingLanguage\":\"C#\",\"runtimePlatform\":\".NET 8, 9, 10, 11\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"author\":{\"@type\":\"Person\",\"name\":\"Oleg Zimakov\",\"url\":\"https://github.com/ozimakov\"},\"url\":\"https://sigstore.zimakov.net/\",\"keywords\":[\"sigstore\",\"signing\",\"verification\",\"supply-chain\",\".net\",\"dotnet\",\"csharp\",\"fulcio\",\"rekor\",\"cosign\",\"transparency-log\",\"keyless-signing\"],\"downloadUrl\":\"https://www.nuget.org/packages/Sigstore.Net\"}",
+      "_description": "Pure managed .NET library for Sigstore keyless signing and bundle verification — Fulcio, Rekor v1/v2, TUF, DSSE/in-toto, RFC 3161. Passes sigstore-conformance; interoperates with cosign and sigstore-python. .NET 8, 9, 10, 11.",
+      "_jsonLd": "{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"SoftwareSourceCode\",\"name\":\"sigstore-dotnet\",\"description\":\"Pure managed .NET client library for Sigstore keyless signing and bundle verification.\",\"codeRepository\":\"https://github.com/ozimakov/sigstore-dotnet\",\"programmingLanguage\":\"C#\",\"runtimePlatform\":\".NET 8, 9, 10, 11\",\"license\":\"https://www.apache.org/licenses/LICENSE-2.0\",\"author\":{\"@type\":\"Person\",\"name\":\"Oleg Zimakov\",\"url\":\"https://github.com/ozimakov\"},\"url\":\"https://sigstore.zimakov.net/\",\"keywords\":[\"sigstore\",\"signing\",\"verification\",\"supply-chain\",\".net\",\"dotnet\",\"csharp\",\"fulcio\",\"rekor\",\"cosign\",\"transparency-log\",\"keyless-signing\",\"tuf\",\"dsse\",\"in-toto\",\"attestation\",\"nuget\"]},{\"@type\":\"SoftwareApplication\",\"name\":\"Sigstore.Net\",\"applicationCategory\":\"DeveloperApplication\",\"operatingSystem\":\"Windows, Linux, macOS\",\"softwareRequirements\":\".NET 8 or later\",\"downloadUrl\":\"https://www.nuget.org/packages/Sigstore.Net\",\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"USD\"},\"url\":\"https://sigstore.zimakov.net/\"}]}",
       "_enableSearch": true,
       "_disableContribution": false,
       "_gitContribute": {
@@ -49,6 +66,10 @@
         "branch": "main"
       }
     },
-    "template": ["default", "modern", "templates/sigstore"]
+    "template": [
+      "default",
+      "modern",
+      "templates/sigstore"
+    ]
   }
 }

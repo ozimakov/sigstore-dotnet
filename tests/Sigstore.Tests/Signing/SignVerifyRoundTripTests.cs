@@ -78,6 +78,17 @@ public sealed class SignVerifyRoundTripTests
         Assert.Equal(RoundTripFixture.Subject, verification.SignerIdentity.Subject);
     }
 
+    [Fact]
+    public async Task Sign_WithoutSetOrTimestamp_Throws()
+    {
+        RoundTripFixture fixture = new RoundTripFixture();
+        Signer signer = fixture.BuildSigner(omitSet: true);
+
+        var ex = await Assert.ThrowsAsync<Sigstore.Exceptions.RekorException>(() =>
+            signer.SignAsync(Encoding.UTF8.GetBytes("artifact"), fixture.TrustedRootJson, CancellationToken.None));
+        Assert.Contains("signing time", ex.Message, StringComparison.Ordinal);
+    }
+
     // ── fixture ───────────────────────────────────────────────────────────────
 
     private sealed class RoundTripFixture
@@ -99,14 +110,14 @@ public sealed class SignVerifyRoundTripTests
             TrustedRootJson = BuildTrustedRootJson(_caCert, _rekorKey);
         }
 
-        public Signer BuildSigner()
+        public Signer BuildSigner(bool omitSet = false)
         {
             string validJwt = BuildValidJwt(Subject, Issuer);
 
             SigningPipeline pipeline = new SigningPipeline(
                 new StaticTokenProvider(validJwt),
                 new CsrIssuingFulcioClient(_caKey, _caCert, Subject, Issuer),
-                new SimulatedRekorClient(_rekorKey),
+                new SimulatedRekorClient(_rekorKey) { OmitSet = omitSet },
                 new CertificateVerifier(),
                 NullLogger<SigningPipeline>.Instance);
 
@@ -318,6 +329,9 @@ public sealed class SignVerifyRoundTripTests
 
         public SimulatedRekorClient(ECDsa rekorKey) => _rekorKey = rekorKey;
 
+        /// <summary>Simulates a Rekor v2 response, which carries no SET.</summary>
+        public bool OmitSet { get; init; }
+
         public Task<TransparencyLogEntry> AddHashedRekordEntryAsync(
             byte[] d, byte[] s, X509Certificate2 c, CancellationToken ct)
         {
@@ -355,7 +369,7 @@ public sealed class SignVerifyRoundTripTests
                 IntegratedTime = integratedTime,
                 KindVersion = new KindVersion { Kind = kind, Version = "0.0.1" },
                 CanonicalizedBody = ByteString.CopyFrom(body),
-                InclusionPromise = new InclusionPromise { SignedEntryTimestamp = ByteString.CopyFrom(setSignature) },
+                InclusionPromise = OmitSet ? null : new InclusionPromise { SignedEntryTimestamp = ByteString.CopyFrom(setSignature) },
                 InclusionProof = new InclusionProof
                 {
                     LogIndex = 0,

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Signing uses the Sigstore signing config.** `Signer` (via `AddSigstoreSigning`) now reads `signing_config.v0.2.json` from the configured TUF repository and selects Fulcio, Rekor (v2 preferred, v1 fallback), and the RFC 3161 timestamp authority by validity window and API version, as sigstore-python, sigstore-go, and cosign do. Production bundles now include a signed timestamp, and signing follows Sigstore's move to Rekor v2 without code changes. Staging via `AddSigstore(tuf => tuf.MetadataUrl = TufClientOptions.StagingMetadataUrl)` signs with staging Rekor v2.
+- `SigningServices` (endpoints incl. Rekor API version and TSA) with `SigningServices.FromSigningConfig(json, now)`; `SigstoreSigningOptions.Services`, `TsaUrl`, and `UseSigningConfig`.
+- `ITufClient.FetchTargetAsync` (default interface method; `TufClient` implements it). `TufClient` caches verified targets in memory by hash.
+- Batch signing adds TSA timestamps when a timestamp authority is configured.
+- [ROADMAP.md](ROADMAP.md).
+
+### Changed
+
+- Setting `FulcioUrl`, `RekorUrl`, or `TsaUrl` (or using `SigstoreSigningOptions.Staging()`) pins the endpoints as before (Rekor API v1); custom `IFulcioClient`/`IRekorClient` registrations are used as before. Set `UseSigningConfig = false` to keep the previous fixed production endpoints.
+- A signed bundle must carry a verifiable signing time: signing fails if Rekor returns no SET and no timestamp authority is configured.
+- The conformance CLI signs through `AddSigstoreSigning` when no trusted root or signing config file is given, so CI exercises the library path against production and staging.
+
 ## [1.1.0] — 2026-12-28
 
 ### Added

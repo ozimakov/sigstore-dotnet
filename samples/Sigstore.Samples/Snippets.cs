@@ -34,16 +34,27 @@ public static class Registration
     public static void Staging(IServiceCollection services)
     {
         #region register-staging
-        // Trust root and services from the Sigstore staging instance.
+        // Trust root, signing config, and services of the Sigstore staging instance
+        // (signing then uses staging Fulcio, Rekor v2, and the staging timestamp authority).
         services.AddSigstore(tuf =>
         {
             tuf.MetadataUrl = TufClientOptions.StagingMetadataUrl;
         });
+        services.AddSigstoreSigning();
+        #endregion
+    }
+
+    public static void PinnedEndpoints(IServiceCollection services)
+    {
+        #region register-pinned
+        // Private deployment: pin the endpoints instead of reading the signing config.
         services.AddSigstoreSigning(options =>
         {
-            SigstoreSigningOptions staging = SigstoreSigningOptions.Staging();
-            options.FulcioUrl = staging.FulcioUrl;
-            options.RekorUrl = staging.RekorUrl;
+            options.Services = new SigningServices(
+                FulcioUrl: new Uri("https://fulcio.internal.example/"),
+                RekorUrl: new Uri("https://rekor.internal.example/"),
+                RekorMajorApiVersion: 2,
+                TsaUrl: new Uri("https://tsa.internal.example/api/v1/timestamp"));
         });
         #endregion
     }

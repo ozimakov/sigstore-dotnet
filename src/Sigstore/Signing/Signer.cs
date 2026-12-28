@@ -13,6 +13,7 @@ public sealed class Signer
     private readonly ITufClient _tufClient;
     private readonly string _oidcAudience;
     private readonly ILogger<Signer> _logger;
+    private readonly SigningPipelineFactory? _pipelineFactory;
 
     /// <summary>
     /// Creates a signer.
@@ -35,6 +36,17 @@ public sealed class Signer
         _tufClient = tufClient;
         _oidcAudience = oidcAudience;
         _logger = logger;
+    }
+
+    internal Signer(
+        SigningPipelineFactory pipelineFactory,
+        SigningPipeline fallbackPipeline,
+        ITufClient tufClient,
+        string oidcAudience,
+        ILogger<Signer> logger)
+        : this(fallbackPipeline, tufClient, oidcAudience, logger)
+    {
+        _pipelineFactory = pipelineFactory;
     }
 
     /// <summary>
@@ -64,8 +76,7 @@ public sealed class Signer
         TrustedRoot trustedRoot = await ResolveTrustedRootAsync(trustedRootJson, cancellationToken)
             .ConfigureAwait(false);
         _logger.LogDebug("Starting message_signature sign operation.");
-        return await _pipeline.RunAsync(artifact, payloadType: null, _oidcAudience, trustedRoot, cancellationToken)
-            .ConfigureAwait(false);
+        return await RunAsync(artifact, payloadType: null, trustedRoot, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -100,8 +111,7 @@ public sealed class Signer
         TrustedRoot trustedRoot = await ResolveTrustedRootAsync(trustedRootJson, cancellationToken)
             .ConfigureAwait(false);
         _logger.LogDebug("Starting DSSE sign operation. PayloadType={PayloadType}", payloadType);
-        return await _pipeline.RunAsync(payload, payloadType, _oidcAudience, trustedRoot, cancellationToken)
-            .ConfigureAwait(false);
+        return await RunAsync(payload, payloadType, trustedRoot, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -126,7 +136,29 @@ public sealed class Signer
         TrustedRoot trustedRoot = await ResolveTrustedRootAsync(null, cancellationToken)
             .ConfigureAwait(false);
         _logger.LogDebug("Starting batch sign operation. Count={Count}", items.Length);
-        return await _pipeline.RunBatchAsync(items, _oidcAudience, trustedRoot, cancellationToken)
+        if (_pipelineFactory is null)
+        {
+            return await _pipeline.RunBatchAsync(items, _oidcAudience, trustedRoot, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        (SigningPipeline pipeline, SigningServices services, HttpClient tsaHttp) =
+            await _pipelineFactory.CreateAsync(cancellationToken).ConfigureAwait(false);
+        return await pipeline.RunBatchAsync(items, _oidcAudience, trustedRoot, services.TsaUrl, tsaHttp, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<SigningResult> RunAsync(byte[] payload, string? payloadType, TrustedRoot trustedRoot, CancellationToken cancellationToken)
+    {
+        if (_pipelineFactory is null)
+        {
+            return await _pipeline.RunAsync(payload, payloadType, _oidcAudience, trustedRoot, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        (SigningPipeline pipeline, SigningServices services, HttpClient tsaHttp) =
+            await _pipelineFactory.CreateAsync(cancellationToken).ConfigureAwait(false);
+        return await pipeline.RunAsync(payload, payloadType, _oidcAudience, trustedRoot, services.TsaUrl, tsaHttp, cancellationToken)
             .ConfigureAwait(false);
     }
 

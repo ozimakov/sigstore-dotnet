@@ -1,4 +1,5 @@
 using Dev.Sigstore.Trustroot.V1;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Sigstore.Bundle;
 using Sigstore.Crypto;
@@ -219,6 +220,14 @@ public static class ConformanceRunner
         }
 
         byte[] artifact = await File.ReadAllBytesAsync(artifactPath).ConfigureAwait(false);
+        string? payloadType = inToto ? "application/vnd.in-toto+json" : null;
+
+        if (trustedRootPath is null && signingConfigPath is null)
+        {
+            // Production / staging: sign through the library's DI path, which selects services from the
+            // TUF signing config, exactly as applications do.
+            return await SignWithLibraryAsync(artifact, payloadType, identityToken, bundleOutputPath, staging).ConfigureAwait(false);
+        }
 
         using HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         TufClient tufClient = new TufClient(http, NullLogger<TufClient>.Instance, CreateTufOptions(staging));
@@ -233,29 +242,21 @@ public static class ConformanceRunner
                 ? await File.ReadAllTextAsync(signingConfigPath).ConfigureAwait(false)
                 : System.Text.Encoding.UTF8.GetString(
                     await tufClient.FetchTargetAsync(TufClient.SigningConfigTargetName, CancellationToken.None).ConfigureAwait(false));
-            var parser = new Google.Protobuf.JsonParser(Google.Protobuf.JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
-            SigningConfig signingConfig = parser.Parse<SigningConfig>(signingConfigJson);
-
-            DateTimeOffset now = DateTimeOffset.UtcNow;
-            Service ca = SelectService(signingConfig.CaUrls, now, supportedMajorVersions: new[] { 1u })
-                ?? throw new InvalidOperationException("signing config has no usable Fulcio (CA) service");
-            Service rekor = SelectService(signingConfig.RekorTlogUrls, now, supportedMajorVersions: new[] { 2u, 1u })
-                ?? throw new InvalidOperationException("signing config has no usable Rekor service");
-            Service? tsa = SelectService(signingConfig.TsaUrls, now, supportedMajorVersions: new[] { 1u });
+            SigningServices services = SigningServices.FromSigningConfig(signingConfigJson, DateTimeOffset.UtcNow);
 
             SigningPipeline pipeline = new SigningPipeline(
                 new StaticTokenProvider(identityToken),
-                new FulcioClient(http, new Uri(ca.Url.TrimEnd('/') + "/")),
-                new RekorClient(http, new Uri(rekor.Url.TrimEnd('/') + "/"), rekor.MajorApiVersion >= 2 ? "0.0.2" : "0.0.1"),
+                new FulcioClient(http, services.FulcioUrl),
+                new RekorClient(http, services.RekorUrl, services.RekorMajorApiVersion >= 2 ? "0.0.2" : "0.0.1"),
                 new CertificateVerifier(),
                 NullLogger<SigningPipeline>.Instance);
 
             SigningResult result = await pipeline.RunAsync(
                 artifact,
-                payloadType: inToto ? "application/vnd.in-toto+json" : null,
+                payloadType,
                 "sigstore",
                 trustedRoot,
-                tsaUrl: tsa is null ? null : new Uri(tsa.Url),
+                tsaUrl: services.TsaUrl,
                 httpClient: http,
                 CancellationToken.None).ConfigureAwait(false);
             await File.WriteAllTextAsync(bundleOutputPath, result.BundleJson).ConfigureAwait(false);
@@ -268,36 +269,37 @@ public static class ConformanceRunner
         }
     }
 
-    /// <summary>
-    /// Picks a service that is currently valid and speaks a supported API version, preferring the newest
-    /// supported version (as the Sigstore client specification and sigstore-python do).
-    /// </summary>
-    private static Service? SelectService(IEnumerable<Service> services, DateTimeOffset now, uint[] supportedMajorVersions)
+    private static async Task<int> SignWithLibraryAsync(byte[] artifact, string? payloadType, string identityToken, string bundleOutputPath, bool staging)
     {
-        foreach (uint version in supportedMajorVersions)
+        TufClientOptions tuf = CreateTufOptions(staging);
+        ServiceCollection services = new ServiceCollection();
+        services.AddSigstore(o =>
         {
-            foreach (Service service in services)
-            {
-                if (service.MajorApiVersion != version || string.IsNullOrEmpty(service.Url))
-                {
-                    continue;
-                }
+            o.MetadataUrl = tuf.MetadataUrl;
+            o.TargetsUrl = tuf.TargetsUrl;
+            o.InitialRootJson = tuf.InitialRootJson;
+        });
+        services.AddSigstoreSigning(o =>
+        {
+            o.TokenProvider = new StaticTokenProvider(identityToken);
+            o.HttpTimeout = TimeSpan.FromSeconds(60);
+        });
 
-                if (service.ValidFor?.Start is not null && service.ValidFor.Start.ToDateTimeOffset() > now)
-                {
-                    continue;
-                }
-
-                if (service.ValidFor?.End is not null && service.ValidFor.End.ToDateTimeOffset() < now)
-                {
-                    continue;
-                }
-
-                return service;
-            }
+        try
+        {
+            await using ServiceProvider provider = services.BuildServiceProvider();
+            Signer signer = provider.GetRequiredService<Signer>();
+            SigningResult result = payloadType is null
+                ? await signer.SignAsync(artifact, CancellationToken.None).ConfigureAwait(false)
+                : await signer.SignDsseAsync(artifact, payloadType, CancellationToken.None).ConfigureAwait(false);
+            await File.WriteAllTextAsync(bundleOutputPath, result.BundleJson).ConfigureAwait(false);
+            return 0;
         }
-
-        return null;
+        catch (Exception ex)
+        {
+            await Console.Error.WriteLineAsync(ex.ToString()).ConfigureAwait(false);
+            return 1;
+        }
     }
 
     /// <summary>

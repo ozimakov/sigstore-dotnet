@@ -17,7 +17,7 @@ Managed .NET client library for [Sigstore](https://www.sigstore.dev/): keyless s
 
 - **Verification** of Sigstore bundles v0.1–v0.3: `messageSignature` and DSSE (in-toto attestations), keyless or managed key, by artifact bytes or by `sha256`/`sha384`/`sha512` digest.
 - **Strict checks** per the [client specification](https://github.com/sigstore/architecture-docs/blob/main/client-spec.md): Fulcio chain and SCT, identity policy on the certificate SAN, signing time (Rekor integrated time + SET, RFC 3161 timestamps), Rekor v1/v2 inclusion proofs and checkpoints, log-entry body cross-check, and signature.
-- **Keyless signing**: OIDC → Fulcio → Rekor v1 or v2 → optional RFC 3161 timestamp → bundle v0.3. Blobs, DSSE attestations, and batches.
+- **Keyless signing**: OIDC → Fulcio → Rekor v1 or v2 → RFC 3161 timestamp → bundle v0.3, with endpoints selected from the Sigstore signing config. Blobs, DSSE attestations, and batches.
 - **TUF client** following the TUF specification, bootstrapped from an embedded Sigstore root, with on-disk caching; or pin a `trusted_root.json` for offline use.
 - **Algorithms**: ECDSA P-256/P-384/P-521, RSA PKCS#1 v1.5 and PSS, Ed25519.
 - **.NET integration**: `AddSigstore()` / `AddSigstoreSigning()`, `IHttpClientFactory`, `ILogger`, cancellation, nullable annotations.
@@ -96,7 +96,7 @@ public sealed class ReleaseSigner(Signer signer)
 }
 ```
 
-`SignDsseAsync(payload, payloadType, ct)` signs in-toto attestations; `SignBatchAsync(artifacts, ct)` signs many artifacts with one certificate. Token providers: `GitHubActionsTokenProvider`, `EnvVarTokenProvider` (`SIGSTORE_ID_TOKEN`), `AmbientTokenProvider` (both, the default), `StaticTokenProvider`.
+Endpoints come from the Sigstore signing config in TUF (Fulcio, Rekor v1 or v2, and an RFC 3161 timestamp authority), like sigstore-python, sigstore-go, and cosign; set `options.Services` (or `FulcioUrl`/`RekorUrl`/`TsaUrl`) to pin them. `SignDsseAsync(payload, payloadType, ct)` signs in-toto attestations; `SignBatchAsync(artifacts, ct)` signs many artifacts with one certificate. Token providers: `GitHubActionsTokenProvider`, `EnvVarTokenProvider` (`SIGSTORE_ID_TOKEN`), `AmbientTokenProvider` (both, the default), `StaticTokenProvider`.
 
 Bundles verify with `cosign verify-blob --bundle` and `sigstore-python verify`; see [Cosign Integration](https://sigstore.zimakov.net/articles/cosign-integration.html) for container images.
 
@@ -132,7 +132,7 @@ See [Architecture](https://sigstore.zimakov.net/articles/architecture.html) for 
 
 ## Contributing
 
-Bug reports, features, docs, and conformance coverage are welcome — see [CONTRIBUTING.md](https://github.com/ozimakov/sigstore-dotnet/blob/main/CONTRIBUTING.md).
+Bug reports, features, docs, and conformance coverage are welcome — see [CONTRIBUTING.md](https://github.com/ozimakov/sigstore-dotnet/blob/main/CONTRIBUTING.md) and the [roadmap](https://github.com/ozimakov/sigstore-dotnet/blob/main/ROADMAP.md).
 
 ## Security
 

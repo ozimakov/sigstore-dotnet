@@ -45,11 +45,15 @@ Sign several artifacts with one token and one certificate:
 
 [!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#sign-batch)]
 
+The signer reads the Sigstore *signing config* from TUF and uses the Fulcio, Rekor (v1 or v2), and timestamp authority endpoints it lists, so bundles carry an RFC 3161 timestamp and follow Sigstore's infrastructure changes without code changes. To pin endpoints instead (for example a private deployment):
+
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#register-pinned)]
+
 Bundles are standard Sigstore bundles (v0.3): `cosign verify-blob --bundle`, `sigstore-python verify`, and every other conformant client accept them. See [Cosign Integration](cosign-integration.md).
 
 ## Staging
 
-Use the Sigstore staging instance for tests that must not write to the production transparency log:
+Use the Sigstore staging instance for tests that must not write to the production transparency log. Pointing TUF at staging switches both the trusted root and the signing config:
 
 [!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#register-staging)]
 

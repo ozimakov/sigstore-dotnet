@@ -60,6 +60,20 @@ public sealed class TufClientTests : IDisposable
     }
 
     [Fact]
+    public async Task FetchTarget_DownloadsUnchangedTargetOnce()
+    {
+        FixtureHandler handler = new FixtureHandler();
+        TufClient client = CreateClient(handler);
+
+        byte[] first = await client.FetchTargetAsync(TufClient.TrustedRootTargetName, CancellationToken.None);
+        first[0] ^= 0xFF; // callers get their own copy
+        byte[] second = await client.FetchTargetAsync(TufClient.TrustedRootTargetName, CancellationToken.None);
+
+        Assert.Equal((byte)'{', second[0]);
+        Assert.Single(handler.Requests, r => r.EndsWith(".trusted_root.json", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task FetchTrustedRoot_WalksRootRotationsFromV14()
     {
         FixtureHandler handler = new FixtureHandler();

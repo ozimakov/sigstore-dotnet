@@ -76,10 +76,19 @@ public sealed class SigningPipeline
     /// Signs multiple artifacts in a single batch, reusing one OIDC token and
     /// Fulcio certificate. Each artifact gets its own Rekor entry and bundle.
     /// </summary>
-    public async Task<IReadOnlyList<SigningResult>> RunBatchAsync(
+    public Task<IReadOnlyList<SigningResult>> RunBatchAsync(
         byte[][] artifacts,
         string oidcAudience,
         TrustedRoot trustedRoot,
+        CancellationToken cancellationToken)
+        => RunBatchAsync(artifacts, oidcAudience, trustedRoot, tsaUrl: null, httpClient: null, cancellationToken);
+
+    internal async Task<IReadOnlyList<SigningResult>> RunBatchAsync(
+        byte[][] artifacts,
+        string oidcAudience,
+        TrustedRoot trustedRoot,
+        Uri? tsaUrl,
+        HttpClient? httpClient,
         CancellationToken cancellationToken)
     {
         // Steps 2-5: shared across all artifacts (one token, one key, one cert)
@@ -99,8 +108,11 @@ public sealed class SigningPipeline
             byte[] signature = Sign(ephemeralKey, artifact, payloadType: null);
             TransparencyLogEntry tlogEntry = await UploadToRekorAsync(
                 artifact, null, signature, chain[0], cancellationToken).ConfigureAwait(false);
-            VerifyInclusionPromise(tlogEntry);
-            string bundleJson = AssembleBundle(artifact, null, signature, chain, tlogEntry);
+            byte[]? tsaTimestamp = tsaUrl is not null && httpClient is not null
+                ? await RequestTimestampAsync(httpClient, tsaUrl, signature, cancellationToken).ConfigureAwait(false)
+                : null;
+            RequireSigningTime(tlogEntry, tsaTimestamp);
+            string bundleJson = AssembleBundle(artifact, null, signature, chain, tlogEntry, tsaTimestamp);
             SignerIdentity identity = ExtractSignerIdentity(chain[0], subject);
             results[i] = new SigningResult(bundleJson, identity);
         }
@@ -159,13 +171,7 @@ public sealed class SigningPipeline
                 artifact, payloadType, signature, chain[0], cancellationToken).ConfigureAwait(false);
             _logger.LogDebug("Rekor entry uploaded. LogIndex={LogIndex}", tlogEntry.LogIndex);
 
-            // Step 8: Validate Rekor SET presence (optional for Rekor v2 which uses TSA timestamps)
-            if (tsaUrl is null)
-            {
-                VerifyInclusionPromise(tlogEntry);
-            }
-
-            // Step 9: Request TSA timestamp if configured
+            // Step 8: Request TSA timestamp if configured
             byte[]? tsaTimestamp = null;
             if (tsaUrl is not null && httpClient is not null)
             {
@@ -173,6 +179,10 @@ public sealed class SigningPipeline
                     .ConfigureAwait(false);
                 _logger.LogDebug("TSA timestamp obtained from {TsaUrl}", tsaUrl);
             }
+
+            // Step 9: The bundle needs a verifiable signing time: a Rekor v1 SET or a TSA timestamp
+            // (Rekor v2 entries carry no SET).
+            RequireSigningTime(tlogEntry, tsaTimestamp);
 
             // Step 10: Assemble bundle
             string bundleJson = AssembleBundle(artifact, payloadType, signature, chain, tlogEntry, tsaTimestamp);
@@ -298,11 +308,13 @@ public sealed class SigningPipeline
     /// we only verify presence here. Full cryptographic SET verification requires
     /// reconstructing the canonicalized entry payload — this is left for a future version.
     /// </summary>
-    private static void VerifyInclusionPromise(TransparencyLogEntry entry)
+    private static void RequireSigningTime(TransparencyLogEntry entry, byte[]? tsaTimestamp)
     {
-        if (entry.InclusionPromise is null || entry.InclusionPromise.SignedEntryTimestamp.Length == 0)
+        bool hasSet = entry.InclusionPromise is not null && entry.InclusionPromise.SignedEntryTimestamp.Length > 0;
+        if (!hasSet && tsaTimestamp is null)
         {
-            throw new RekorException("Rekor response is missing the inclusion promise (SET).");
+            throw new RekorException(
+                "Rekor response has no inclusion promise (SET) and no timestamp authority is configured, so the bundle would have no verifiable signing time.");
         }
     }
 

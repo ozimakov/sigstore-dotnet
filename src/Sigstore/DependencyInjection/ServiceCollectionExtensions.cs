@@ -80,6 +80,9 @@ public static class ServiceCollectionExtensions
         SigstoreSigningOptions options = new SigstoreSigningOptions();
         configure?.Invoke(options);
 
+        // Custom Fulcio/Rekor clients registered by the caller are used as-is (no signing-config resolution).
+        bool customClients = services.Any(d => d.ServiceType == typeof(IFulcioClient) || d.ServiceType == typeof(IRekorClient));
+
         // Register OIDC token provider
         if (options.TokenProvider is not null)
         {
@@ -118,12 +121,28 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<SigningPipeline>();
 
+        services.AddHttpClient(SigningPipelineFactory.TsaHttpClientName);
         services.TryAddSingleton<Signer>(sp =>
         {
             SigningPipeline pipeline = sp.GetRequiredService<SigningPipeline>();
             ITufClient tufClient = sp.GetRequiredService<ITufClient>();
             ILogger<Signer> logger = sp.GetRequiredService<ILogger<Signer>>();
-            return new Signer(pipeline, tufClient, options.OidcAudience, logger);
+            if (customClients ||
+                sp.GetRequiredService<IFulcioClient>() is not FulcioClient ||
+                sp.GetRequiredService<IRekorClient>() is not RekorClient)
+            {
+                return new Signer(pipeline, tufClient, options.OidcAudience, logger);
+            }
+
+            SigningPipelineFactory factory = new SigningPipelineFactory(
+                options,
+                tufClient,
+                sp.GetRequiredService<IHttpClientFactory>(),
+                sp.GetRequiredService<IOidcTokenProvider>(),
+                sp.GetRequiredService<ICertificateVerifier>(),
+                sp.GetRequiredService<ILoggerFactory>(),
+                sp.GetService<TufClientOptions>()?.TimeProvider ?? TimeProvider.System);
+            return new Signer(factory, pipeline, tufClient, options.OidcAudience, logger);
         });
 
         return services;

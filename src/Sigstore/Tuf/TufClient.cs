@@ -41,6 +41,7 @@ public sealed class TufClient : ITufClient
     private readonly ILogger<TufClient> _logger;
     private readonly TufClientOptions _options;
     private readonly SemaphoreSlim _refreshLock = new SemaphoreSlim(1, 1);
+    private readonly Dictionary<string, (string Hash, byte[] Bytes)> _targetCache = new Dictionary<string, (string Hash, byte[] Bytes)>(StringComparer.Ordinal);
 
     private TrustedMetadata? _metadata;
     private DateTimeOffset _metadataFetchedAt;
@@ -130,6 +131,14 @@ public sealed class TufClient : ITufClient
             throw new TrustedRootException($"Step 2 (trusted root): TUF target '{targetName}' has no supported hash.");
         }
 
+        lock (_targetCache)
+        {
+            if (_targetCache.TryGetValue(targetName, out (string Hash, byte[] Bytes) cached) && cached.Hash == prefix)
+            {
+                return (byte[])cached.Bytes.Clone();
+            }
+        }
+
         bool consistent = IsConsistentSnapshot(metadata.Root);
         string fileName = consistent ? $"{prefix}.{targetName}" : targetName;
         Uri url = new Uri(TufClientOptions.EnsureTrailingSlash(_options.EffectiveTargetsUrl), fileName);
@@ -142,6 +151,11 @@ public sealed class TufClient : ITufClient
         }
 
         VerifyHashes(bytes, hashes, $"target '{targetName}'");
+        lock (_targetCache)
+        {
+            _targetCache[targetName] = (prefix, (byte[])bytes.Clone());
+        }
+
         return bytes;
     }
 
@@ -638,6 +652,17 @@ public interface ITufClient
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Trusted root protobuf model.</returns>
     Task<TrustedRoot> FetchPublicGoodTrustedRootAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Refreshes TUF metadata and returns a verified target of the configured repository, such as
+    /// <see cref="TufClient.SigningConfigTargetName"/>. Implementations that do not support arbitrary targets
+    /// throw <see cref="NotSupportedException"/> (the default).
+    /// </summary>
+    /// <param name="targetName">Target path.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Verified target bytes.</returns>
+    Task<byte[]> FetchTargetAsync(string targetName, CancellationToken cancellationToken)
+        => throw new NotSupportedException($"{GetType().Name} does not support fetching TUF target '{targetName}'.");
 }
 
 /// <summary>

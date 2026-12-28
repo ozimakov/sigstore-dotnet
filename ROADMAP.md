@@ -10,6 +10,12 @@ Ranked by user value. Each item lands as its own change with tests, docs, and a 
 | 4 | **Friendlier CLI** — `sigstore-dotnet verify` / `sign` with cosign-like flags on top of the conformance protocol | Lets people try the library and script it without writing C#. | Done (1.2.0) |
 | 5 | **Benchmarks** — BenchmarkDotNet for bundle verification and TUF refresh | No performance baseline exists; regressions would go unnoticed. | Done (1.2.0), see [benchmarks](benchmarks/README.md) |
 
+All five shipped in [1.2.0](CHANGELOG.md). Candidates that need a concrete use case before they are ranked:
+
+- **Trimming / Native AOT.** `Google.Protobuf` JSON parsing uses reflection-based field accessors; supporting `PublishTrimmed`/AOT needs source-generated parsing or annotations and a trimmed test app in CI.
+- **Signing with a managed key** (no Fulcio): verification already supports keyed bundles; signing does not.
+- **Conformance suite updates** as sigstore-conformance releases new versions (pinned to v0.0.30: 157 passed, 1 skipped).
+
 Not planned: KMS key management and OCI registry access (use cosign; bundles are interoperable).
 
 Have a use case that should move up? [Open an issue](https://github.com/ozimakov/sigstore-dotnet/issues/new/choose).

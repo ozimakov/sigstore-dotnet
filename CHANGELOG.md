@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- macOS unit tests run in their own workflow (`macos.yml`); conformance and interop no longer wait for the build matrix. Hosted macOS arm64 runners were not acquired in several runs, which failed CI without a failing test.
+
 ## [1.2.0] — 2026-12-28
 
 ### Added

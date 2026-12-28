@@ -1,0 +1,49 @@
+name: macOS
+
+# Unit tests on macOS, kept out of CI because hosted macOS arm64 runners are capacity-limited ("The job was not
+# acquired by Runner of type hosted even after multiple attempts"): a missing runner shows up here, not as a
+# failed CI run.
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: build & test (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+
+      - name: Restore
+        run: dotnet restore sigstore-dotnet.sln
+
+      - name: Build
+        run: dotnet build sigstore-dotnet.sln --configuration Release --no-restore
+
+      - name: Test (net8.0, net9.0, net10.0, net11.0)
+        run: dotnet test sigstore-dotnet.sln --configuration Release --no-build --logger "console;verbosity=normal"

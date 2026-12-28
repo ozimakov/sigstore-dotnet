@@ -22,7 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS runs in macos.yml: hosted macOS arm64 runners are capacity-limited and an unacquired job
+        # would fail this workflow without any test having failed.
+        os: [ubuntu-latest, windows-latest]
     env:
       DOTNET_NOLOGO: 'true'
       DOTNET_CLI_TELEMETRY_OPTOUT: 'true'

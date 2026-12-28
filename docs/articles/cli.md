@@ -15,8 +15,11 @@ sigstore-dotnet --help
 ## Sign
 
 ```bash
-sigstore-dotnet sign release.tar.gz            # writes release.tar.gz.sigstore.json
-sigstore-dotnet sign statement.json --in-toto  # DSSE attestation of an in-toto statement
+# Writes release.tar.gz.sigstore.json
+sigstore-dotnet sign release.tar.gz
+
+# DSSE attestation of an in-toto statement
+sigstore-dotnet sign statement.json --in-toto
 ```
 
 The OIDC token comes from GitHub Actions (job needs `permissions: id-token: write`), then `SIGSTORE_ID_TOKEN`, or `--identity-token`. Fulcio, Rekor, and the timestamp authority are selected from the Sigstore signing config, so production bundles carry an RFC 3161 timestamp. `--staging` signs against the staging instance.
@@ -24,7 +27,7 @@ The OIDC token comes from GitHub Actions (job needs `permissions: id-token: writ
 ## Verify
 
 ```bash
-# Signed by a workflow of my-org/my-repo on a tag, from a specific commit, on push
+# A workflow of my-org/my-repo, on a tag, from this commit, on push
 sigstore-dotnet verify release.tar.gz \
   --github-repository my-org/my-repo \
   --github-ref refs/tags/v1.2.0 \
@@ -37,7 +40,9 @@ sigstore-dotnet verify release.tar.gz \
   --certificate-oidc-issuer https://accounts.google.com
 
 # Only the digest is available
-sigstore-dotnet verify sha256:9f86d0... --bundle release.tar.gz.sigstore.json --github-repository my-org/my-repo
+sigstore-dotnet verify sha256:9f86d0... \
+  --bundle release.tar.gz.sigstore.json \
+  --github-repository my-org/my-repo
 ```
 
 | Option | Meaning |

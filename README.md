@@ -135,7 +135,7 @@ VerificationResult result = await verifier.VerifyAsync(bundleJson, artifact, pol
 | [sigstore-conformance](https://github.com/sigstore/sigstore-conformance) v0.0.30 | 157 cross-client sign/verify tests against production and staging | Every push (same-repo), weekly |
 | Interop | .NET ↔ sigstore-python ↔ cosign: blobs, DSSE, digests, tampering, wrong identity, CLI with GitHub claims and TSA | Every push (same-repo), weekly |
 
-All three run from the [CI workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/ci.yml).
+All three run from the [CI workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/ci.yml); macOS unit tests run in a [separate workflow](https://github.com/ozimakov/sigstore-dotnet/actions/workflows/macos.yml) because hosted macOS runners are capacity-limited.
 
 ## Architecture
 

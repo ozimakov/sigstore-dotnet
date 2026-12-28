@@ -79,6 +79,36 @@ public sealed class SignVerifyRoundTripTests
     }
 
     [Fact]
+    public async Task ExtensionPolicy_MatchingAndMismatching()
+    {
+        RoundTripFixture fixture = new RoundTripFixture();
+        Signer signer = fixture.BuildSigner();
+        Verifier verifier = fixture.BuildVerifier();
+        byte[] artifact = Encoding.UTF8.GetBytes("extension policy artifact");
+        SigningResult signing = await signer.SignAsync(artifact, fixture.TrustedRootJson, CancellationToken.None);
+        VerificationPolicy basePolicy = VerificationPolicy.ForExact("https://accounts.example.com", RoundTripFixture.Subject);
+
+        VerificationResult ok = await verifier.VerifyAsync(
+            signing.BundleJson,
+            artifact,
+            basePolicy.RequireExtension(FulcioOids.SourceRepositoryDigest, RoundTripFixture.SourceDigest)
+                .RequireExtension(FulcioOids.BuildTrigger, "push"),
+            fixture.TrustedRootJson,
+            CancellationToken.None);
+        Assert.True(ok.IsSuccess);
+        Assert.Equal("push", ok.SignerIdentity.Extensions[FulcioOids.BuildTrigger]);
+        Assert.Equal("https://accounts.example.com", ok.SignerIdentity.Extensions[FulcioOids.Issuer]);
+
+        var mismatch = await Assert.ThrowsAsync<Sigstore.Exceptions.IdentityPolicyException>(() => verifier.VerifyAsync(
+            signing.BundleJson, artifact, basePolicy.RequireExtension(FulcioOids.BuildTrigger, "workflow_dispatch"), fixture.TrustedRootJson, CancellationToken.None));
+        Assert.Contains("build trigger", mismatch.Message, StringComparison.Ordinal);
+
+        var missing = await Assert.ThrowsAsync<Sigstore.Exceptions.IdentityPolicyException>(() => verifier.VerifyAsync(
+            signing.BundleJson, artifact, basePolicy.RequireExtension(FulcioOids.RunnerEnvironment, "github-hosted"), fixture.TrustedRootJson, CancellationToken.None));
+        Assert.Contains("no runner environment", missing.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Sign_WithoutSetOrTimestamp_Throws()
     {
         RoundTripFixture fixture = new RoundTripFixture();
@@ -94,6 +124,7 @@ public sealed class SignVerifyRoundTripTests
     private sealed class RoundTripFixture
     {
         public const string Subject = "signer@test.example.com";
+        public const string SourceDigest = "4f1c7e0b9a2d3c5e6f708192a3b4c5d6e7f80912";
         private const string Issuer = "https://accounts.example.com";
 
         private readonly ECDsa _caKey;
@@ -295,6 +326,12 @@ public sealed class SignVerifyRoundTripTests
             // Fulcio OID 1.3.6.1.4.1.57264.1.24 = OIDC token sub claim
             leafReq.CertificateExtensions.Add(
                 new X509Extension("1.3.6.1.4.1.57264.1.24", EncodeFulcioUtf8Extension(_email), false));
+
+            // Build/source claims (as Fulcio adds for GitHub Actions)
+            leafReq.CertificateExtensions.Add(
+                new X509Extension(FulcioOids.SourceRepositoryDigest, EncodeFulcioUtf8Extension(RoundTripFixture.SourceDigest), false));
+            leafReq.CertificateExtensions.Add(
+                new X509Extension(FulcioOids.BuildTrigger, EncodeFulcioUtf8Extension("push"), false));
 
             byte[] serial = new byte[8];
             RandomNumberGenerator.Fill(serial);

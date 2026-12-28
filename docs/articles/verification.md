@@ -19,7 +19,13 @@ A keyless signature is only meaningful together with *who* signed. `Verification
 
 For regex policies, anchor the pattern (`^...$`) and escape dots — an unanchored pattern can match an attacker-controlled identity that merely *contains* yours.
 
-`VerificationResult.SignerIdentity` reports the issuer, the primary SAN (`Subject`), and all SAN values (`SubjectAlternativeNames`).
+`VerificationResult.SignerIdentity` reports the issuer, the primary SAN (`Subject`), all SAN values (`SubjectAlternativeNames`), and the Fulcio certificate extensions (`Extensions`, keyed by OID).
+
+### Build and source claims
+
+Fulcio certificates for CI workloads also record *how* the artifact was built: source repository and commit, ref, trigger, runner environment, workflow run. `RequireExtension(oid, value)` adds an exact-match requirement and returns a new policy; chain it to require several (all must match, as with cosign's `--certificate-github-workflow-*` flags). `FulcioOids` names every [Fulcio extension](https://github.com/sigstore/fulcio/blob/main/docs/oid-info.md).
+
+[!code-csharp[](../../samples/Sigstore.Samples/Snippets.cs#verify-extensions)]
 
 ## What is verified
 

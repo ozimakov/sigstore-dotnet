@@ -60,6 +60,7 @@ public sealed class ReleaseVerifier(Verifier verifier)
 | `VerificationPolicy.ForGitHubActions(repository, gitRef, workflow?)` | `https://github.com/{repository}/.github/workflows/{workflow}@{gitRef}` from GitHub Actions |
 | `VerificationPolicy.ForExact(issuer, identity)` | Exact issuer and certificate identity (e-mail, URI) |
 | `VerificationPolicy.ForRegexSubject(issuer, pattern)` | Exact issuer, regex on the identity |
+| `policy.RequireExtension(FulcioOids.SourceRepositoryDigest, sha)` | Also require a Fulcio build/source claim (commit, ref, trigger, runner, …); chainable |
 
 Without a host:
 

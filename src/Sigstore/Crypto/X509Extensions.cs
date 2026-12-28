@@ -59,6 +59,35 @@ public static class X509Extensions
     }
 
     /// <summary>
+    /// Returns the DER-encoded string extensions in the Fulcio OID arc (<c>1.3.6.1.4.1.57264.1.*</c>, issuer,
+    /// build, and source repository claims), keyed by OID. Legacy raw-string extensions (<c>.1</c>–<c>.6</c>) are
+    /// not included.
+    /// </summary>
+    /// <param name="certificate">Certificate to inspect.</param>
+    /// <returns>Decoded extension values by OID.</returns>
+    public static IReadOnlyDictionary<string, string> GetFulcioExtensions(X509Certificate2 certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (X509Extension extension in certificate.Extensions)
+        {
+            string? oid = extension.Oid?.Value;
+            if (oid is null || !oid.StartsWith("1.3.6.1.4.1.57264.1.", StringComparison.Ordinal)
+                || !int.TryParse(oid.AsSpan("1.3.6.1.4.1.57264.1.".Length), out int arc) || arc < 8)
+            {
+                continue;
+            }
+
+            if (TryDecodeDerUtf8String(extension.RawData, out string decoded))
+            {
+                values[oid] = decoded;
+            }
+        }
+
+        return values;
+    }
+
+    /// <summary>
     /// Collects URI values from the Subject Alternative Name extension.
     /// Includes both standard URI SANs and Fulcio OtherName SANs (OID 1.3.6.1.4.1.57264.1.7).
     /// </summary>

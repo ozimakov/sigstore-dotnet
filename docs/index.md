@@ -45,7 +45,7 @@ description: Pure managed .NET library for Sigstore keyless signing and bundle v
     <div class="sd-card"><span class="sd-icon"><i class="bi bi-diagram-3"></i></span><h3>Spec-compliant TUF</h3><p>Trust roots come from the Sigstore TUF repository, bootstrapped from an embedded root with rotation, threshold, rollback, and expiry checks, cached on disk.</p></div>
     <div class="sd-card"><span class="sd-icon"><i class="bi bi-file-earmark-lock"></i></span><h3>Attestations</h3><p>Sign and verify DSSE envelopes with in-toto statements; match artifacts by bytes or by sha256, sha384, or sha512 digest.</p></div>
     <div class="sd-card"><span class="sd-icon"><i class="bi bi-boxes"></i></span><h3>Built for .NET apps</h3><p><code>AddSigstore()</code> for dependency injection, <code>IHttpClientFactory</code>, <code>ILogger</code>, cancellation everywhere, and nullable-annotated APIs.</p></div>
-    <div class="sd-card"><span class="sd-icon"><i class="bi bi-cpu"></i></span><h3>Runs anywhere</h3><p>Pure managed code on BCL cryptography (BouncyCastle only for Ed25519): Windows, Linux, macOS, containers, ARM64, and trimmed deployments.</p></div>
+    <div class="sd-card"><span class="sd-icon"><i class="bi bi-cpu"></i></span><h3>Runs anywhere</h3><p>Pure managed code on BCL cryptography (BouncyCastle only for Ed25519): Windows, Linux, macOS, containers, and ARM64.</p></div>
   </div>
 </div>
 

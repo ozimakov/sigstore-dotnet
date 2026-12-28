@@ -42,4 +42,32 @@ public sealed class VerificationPolicyTests
         var matcher = Assert.IsType<CertificateIdentityMatcher.RegexMatch>(policy.CertificateIdentityMatcher);
         Assert.Equal(expected, matcher.Pattern.IsMatch(san));
     }
+
+    [Fact]
+    public void RequireExtension_ReturnsNewPolicyAndKeepsOriginal()
+    {
+        VerificationPolicy original = VerificationPolicy.ForGitHubActions("octo/repo", "refs/heads/main");
+
+        VerificationPolicy strict = original
+            .RequireExtension(FulcioOids.SourceRepositoryDigest, "abc")
+            .RequireExtension(FulcioOids.BuildTrigger, "push")
+            .RequireExtension(FulcioOids.BuildTrigger, "release");
+
+        Assert.Empty(original.RequiredExtensions);
+        Assert.Equal(2, strict.RequiredExtensions.Count);
+        Assert.Equal("release", strict.RequiredExtensions[FulcioOids.BuildTrigger]);
+        Assert.Equal(original.ExpectedOidcIssuer, strict.ExpectedOidcIssuer);
+    }
+
+    [Theory]
+    [InlineData("1.2.3")]
+    [InlineData("1.3.6.1.4.1.57264.1.5")]
+    [InlineData("1.3.6.1.4.1.57264.1.x")]
+    [InlineData("")]
+    public void RequireExtension_RejectsNonFulcioStringOids(string oid)
+    {
+        VerificationPolicy policy = VerificationPolicy.ForExact("https://issuer", "id");
+
+        Assert.ThrowsAny<ArgumentException>(() => policy.RequireExtension(oid, "value"));
+    }
 }

@@ -29,6 +29,38 @@ public sealed record VerificationPolicy
     public CertificateIdentityMatcher CertificateIdentityMatcher { get; }
 
     /// <summary>
+    /// Fulcio certificate extensions that must be present with exactly these values, keyed by OID
+    /// (see <see cref="FulcioOids"/>). Empty by default.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> RequiredExtensions { get; private init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// Returns a copy of this policy that also requires a Fulcio certificate extension to equal
+    /// <paramref name="expectedValue"/>, for example the source commit or the build trigger of a GitHub Actions run.
+    /// </summary>
+    /// <param name="oid">Extension OID in the Fulcio arc, from <see cref="FulcioOids"/>.</param>
+    /// <param name="expectedValue">Exact expected value.</param>
+    /// <returns>A new policy; this instance is unchanged.</returns>
+    /// <exception cref="ArgumentException">The OID is not a Fulcio string extension (<c>1.3.6.1.4.1.57264.1.8</c> or later).</exception>
+    public VerificationPolicy RequireExtension(string oid, string expectedValue)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(oid);
+        ArgumentNullException.ThrowIfNull(expectedValue);
+        if (!oid.StartsWith(FulcioOids.FulcioArc, StringComparison.Ordinal)
+            || !int.TryParse(oid.AsSpan(FulcioOids.FulcioArc.Length), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int arc)
+            || arc < 8)
+        {
+            throw new ArgumentException($"'{oid}' is not a Fulcio string extension OID (1.3.6.1.4.1.57264.1.8 or later); see FulcioOids.", nameof(oid));
+        }
+
+        Dictionary<string, string> extensions = new Dictionary<string, string>(RequiredExtensions, StringComparer.Ordinal)
+        {
+            [oid] = expectedValue,
+        };
+        return this with { RequiredExtensions = extensions };
+    }
+
+    /// <summary>
     /// Requires an exact match for both issuer and identity string.
     /// </summary>
     /// <param name="issuer">OIDC issuer.</param>

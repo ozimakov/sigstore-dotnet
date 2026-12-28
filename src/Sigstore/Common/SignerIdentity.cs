@@ -32,4 +32,10 @@ public sealed record SignerIdentity
     /// and Fulcio otherName identities), in certificate order.
     /// </summary>
     public IReadOnlyList<string> SubjectAlternativeNames { get; init; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Fulcio certificate extensions (build signer, source repository, trigger, and so on), keyed by OID.
+    /// See <see cref="FulcioOids"/> for the defined OIDs.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Extensions { get; init; } = new Dictionary<string, string>();
 }

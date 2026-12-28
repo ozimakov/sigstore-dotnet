@@ -110,6 +110,23 @@ public sealed class ReleaseVerifier(Verifier verifier)
 
 public sealed class VerificationSamples(Verifier verifier)
 {
+    public async Task<VerificationResult> GitHubCommitAsync(string bundleJson, byte[] artifact, string commitSha, CancellationToken ct)
+    {
+        #region verify-extensions
+        // Built by the release workflow from a tag, from this exact commit, on a GitHub-hosted runner.
+        VerificationPolicy policy = VerificationPolicy
+            .ForGitHubActions("my-org/my-repo", "refs/tags/v1.2.0", workflow: "release.yml")
+            .RequireExtension(FulcioOids.SourceRepositoryDigest, commitSha)
+            .RequireExtension(FulcioOids.BuildTrigger, "push")
+            .RequireExtension(FulcioOids.RunnerEnvironment, "github-hosted");
+
+        VerificationResult result = await verifier.VerifyAsync(bundleJson, artifact, policy, ct);
+        string runUrl = result.SignerIdentity.Extensions[FulcioOids.RunInvocationUri];
+        #endregion
+        Console.WriteLine(runUrl);
+        return result;
+    }
+
     public async Task<VerificationResult> ExactIdentityAsync(string bundleJson, byte[] artifact, CancellationToken ct)
     {
         #region verify-exact

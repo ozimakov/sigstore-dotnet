@@ -252,10 +252,29 @@ public sealed class VerificationPipeline
         return new SignerIdentity(issuer, subject, string.IsNullOrEmpty(sanUri) ? null : sanUri)
         {
             SubjectAlternativeNames = sans,
+            Extensions = X509Extensions.GetFulcioExtensions(leaf),
         };
     }
 
     private static void EnforceIdentityPolicy(SignerIdentity identity, VerificationPolicy policy)
+    {
+        EnforceIdentityMatch(identity, policy);
+
+        foreach (KeyValuePair<string, string> required in policy.RequiredExtensions)
+        {
+            if (!identity.Extensions.TryGetValue(required.Key, out string? actual))
+            {
+                throw new IdentityPolicyException($"Step 4 (identity policy): certificate has no {FulcioOids.Describe(required.Key)} extension; expected '{required.Value}'.");
+            }
+
+            if (!string.Equals(actual, required.Value, StringComparison.Ordinal))
+            {
+                throw new IdentityPolicyException($"Step 4 (identity policy): {FulcioOids.Describe(required.Key)} mismatch. Expected '{required.Value}' but found '{actual}'.");
+            }
+        }
+    }
+
+    private static void EnforceIdentityMatch(SignerIdentity identity, VerificationPolicy policy)
     {
         if (!string.Equals(identity.OidcIssuer, policy.ExpectedOidcIssuer, StringComparison.Ordinal))
         {

@@ -51,7 +51,7 @@ public sealed class VerificationPipeline
     }
 
     /// <summary>
-    /// Runs verification end-to-end.
+    /// Runs keyless verification end-to-end for artifact bytes.
     /// </summary>
     /// <param name="bundleJson">Bundle JSON text.</param>
     /// <param name="artifact">Artifact bytes being verified.</param>
@@ -59,22 +59,77 @@ public sealed class VerificationPipeline
     /// <param name="trustedRoot">Trusted root material (from TUF or a file).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Structured verification result.</returns>
-    public async Task<VerificationResult> RunAsync(
+    public Task<VerificationResult> RunAsync(
         string bundleJson,
         ReadOnlyMemory<byte> artifact,
         VerificationPolicy policy,
         TrustedRoot trustedRoot,
         CancellationToken cancellationToken)
     {
-        List<string> steps = new List<string>();
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RunKeyless(bundleJson, ArtifactInput.FromBytes(artifact), policy, trustedRoot));
+    }
 
+    /// <summary>
+    /// Runs keyless verification end-to-end for a pre-computed artifact digest.
+    /// </summary>
+    /// <param name="bundleJson">Bundle JSON text.</param>
+    /// <param name="artifactDigest">Digest of the artifact (or of an in-toto subject).</param>
+    /// <param name="policy">Identity policy.</param>
+    /// <param name="trustedRoot">Trusted root material (from TUF or a file).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Structured verification result.</returns>
+    public Task<VerificationResult> RunAsync(
+        string bundleJson,
+        ArtifactDigest artifactDigest,
+        VerificationPolicy policy,
+        TrustedRoot trustedRoot,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artifactDigest);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RunKeyless(bundleJson, ArtifactInput.FromDigest(artifactDigest), policy, trustedRoot));
+    }
+
+    /// <summary>
+    /// Managed-key verification: skip Fulcio chain + identity policy, verify signature
+    /// directly using the provided public key.
+    /// </summary>
+    public Task<VerificationResult> RunWithKeyAsync(
+        string bundleJson,
+        ReadOnlyMemory<byte> artifact,
+        string publicKeyPem,
+        TrustedRoot trustedRoot,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RunWithKey(bundleJson, ArtifactInput.FromBytes(artifact), publicKeyPem, trustedRoot));
+    }
+
+    /// <summary>
+    /// Managed-key verification of a pre-computed artifact digest.
+    /// </summary>
+    public Task<VerificationResult> RunWithKeyAsync(
+        string bundleJson,
+        ArtifactDigest artifactDigest,
+        string publicKeyPem,
+        TrustedRoot trustedRoot,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artifactDigest);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(RunWithKey(bundleJson, ArtifactInput.FromDigest(artifactDigest), publicKeyPem, trustedRoot));
+    }
+
+    private VerificationResult RunKeyless(string bundleJson, ArtifactInput artifact, VerificationPolicy policy, TrustedRoot trustedRoot)
+    {
+        List<string> steps = new List<string>();
 
         SigstoreBundle bundle = _bundleParser.Parse(bundleJson);
         steps.Add("Step 1: Parsed Sigstore bundle JSON.");
 
         BundleProto model = bundle.Model;
-        X509Certificate2 leaf = ExtractLeafCertificate(model, out List<X509Certificate2> materializedChain);
-        _ = materializedChain;
+        X509Certificate2 leaf = ExtractLeafCertificate(model, out _);
 
         IReadOnlyList<X509Certificate2> chain = _certificateVerifier.BuildVerifiedChain(leaf, trustedRoot);
         steps.Add("Step 3: Validated Fulcio certificate chain against the trusted root.");
@@ -87,178 +142,56 @@ public sealed class VerificationPipeline
 
         TransparencyLogEntry tlogEntry = ExtractTransparencyLogEntry(model);
         RequireInclusionProofIfNeeded(bundle.MediaType, tlogEntry);
-        VerifyCanonicalizedBody(tlogEntry, model);
+        TlogBodyVerifier.Verify(tlogEntry, model, leaf.RawData);
         ValidateCertificateTiming(leaf, tlogEntry, model);
         ValidateTimestamps(model, trustedRoot);
         steps.Add("Step 5: Certificate validity window is consistent with Rekor integrated time and/or RFC 3161 countersignatures.");
 
         _transparencyLogVerifier.VerifyTransparencyLogEntry(tlogEntry, trustedRoot, steps);
 
-        VerifyArtifactCryptography(model, leaf, artifact);
+        using PublicKeyVerifier key = PublicKeyVerifier.FromSubjectPublicKeyInfo(leaf.PublicKey.ExportSubjectPublicKeyInfo());
+        VerifyContent(model, key, leaf, artifact);
         steps.Add("Step 8: Verified artifact signature using the leaf certificate public key.");
 
-        _ = _systemClock.UtcNow;
         _logger.LogInformation("Sigstore verification completed successfully.");
         return new VerificationResult(true, identity, chain, tlogEntry, steps);
     }
 
-    /// <summary>
-    /// Managed-key verification: skip Fulcio chain + identity policy, verify signature
-    /// directly using the provided public key.
-    /// </summary>
-    public async Task<VerificationResult> RunWithKeyAsync(
-        string bundleJson,
-        ReadOnlyMemory<byte> artifact,
-        string publicKeyPem,
-        TrustedRoot trustedRoot,
-        CancellationToken cancellationToken)
+    private VerificationResult RunWithKey(string bundleJson, ArtifactInput artifact, string publicKeyPem, TrustedRoot trustedRoot)
     {
         List<string> steps = new List<string>();
-
 
         SigstoreBundle bundle = _bundleParser.Parse(bundleJson);
         steps.Add("Step 1: Parsed Sigstore bundle JSON.");
 
         BundleProto model = bundle.Model;
 
-        // Load the public key
-        using ECDsa? ecKey = TryLoadEcdsaFromPem(publicKeyPem);
-        using RSA? rsaKey = ecKey is null ? TryLoadRsaFromPem(publicKeyPem) : null;
-        if (ecKey is null && rsaKey is null)
-        {
-            throw new SignatureVerificationException("Step 8 (signature): unsupported or invalid public key.");
-        }
-
-        TransparencyLogEntry tlogEntry = ExtractTransparencyLogEntry(model);
-        RequireInclusionProofIfNeeded(bundle.MediaType, tlogEntry);
-        VerifyCanonicalizedBody(tlogEntry, model);
-        ValidateTimestamps(model, trustedRoot);
-        steps.Add("Step 5: Skipped certificate timing (managed-key mode).");
-
-        _transparencyLogVerifier.VerifyTransparencyLogEntry(tlogEntry, trustedRoot, steps);
-
-        // Verify signature directly using the provided key
-        VerifyArtifactWithKey(model, artifact, ecKey, rsaKey);
-        steps.Add("Step 8: Verified artifact signature using the provided public key.");
-
-        _ = _systemClock.UtcNow;
-        _logger.LogInformation("Sigstore managed-key verification completed successfully.");
-        SignerIdentity identity = new SignerIdentity(string.Empty, string.Empty, null);
-        return new VerificationResult(true, identity, Array.Empty<X509Certificate2>(), tlogEntry, steps);
-    }
-
-    private static ECDsa? TryLoadEcdsaFromPem(string pem)
-    {
+        PublicKeyVerifier key;
         try
         {
-            ECDsa key = ECDsa.Create();
-            key.ImportFromPem(pem);
-            return key;
+            key = PublicKeyVerifier.FromPem(publicKeyPem);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException or InvalidCastException)
         {
-            return null;
+            throw new SignatureVerificationException("Step 8 (signature): unsupported or invalid public key.", ex);
         }
-    }
 
-    private static RSA? TryLoadRsaFromPem(string pem)
-    {
-        try
+        using (key)
         {
-            RSA key = RSA.Create();
-            key.ImportFromPem(pem);
-            return key;
-        }
-        catch (Exception)
-        {
-            return null;
-        }
-    }
+            TransparencyLogEntry tlogEntry = ExtractTransparencyLogEntry(model);
+            RequireInclusionProofIfNeeded(bundle.MediaType, tlogEntry);
+            TlogBodyVerifier.Verify(tlogEntry, model, key.SubjectPublicKeyInfo);
+            ValidateTimestamps(model, trustedRoot);
+            steps.Add("Step 5: Skipped certificate timing (managed-key mode).");
 
-    private void VerifyArtifactWithKey(BundleProto model, ReadOnlyMemory<byte> artifact, ECDsa? ecKey, RSA? rsaKey)
-    {
-        switch (model.ContentCase)
-        {
-            case BundleProto.ContentOneofCase.MessageSignature:
-                MessageSignature sig = model.MessageSignature;
-                if (sig.MessageDigest is null)
-                {
-                    throw new SignatureVerificationException("Step 8 (signature): message_digest is required.");
-                }
+            _transparencyLogVerifier.VerifyTransparencyLogEntry(tlogEntry, trustedRoot, steps);
 
-                HashAlgorithmName hash = MapHashAlgorithm(sig.MessageDigest.Algorithm);
-                ReadOnlySpan<byte> expected = sig.MessageDigest.Digest.Span;
-                bool isDigest = artifact.Length == expected.Length && artifact.Span.SequenceEqual(expected);
-                if (!isDigest)
-                {
-                    byte[] digest = ComputeDigest(hash, artifact.Span);
-                    if (!digest.AsSpan().SequenceEqual(expected))
-                    {
-                        throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match message_digest.");
-                    }
-                }
+            VerifyContent(model, key, leaf: null, artifact);
+            steps.Add("Step 8: Verified artifact signature using the provided public key.");
 
-                if (!isDigest)
-                {
-                    ReadOnlySpan<byte> sigBytes = sig.Signature.Span;
-                    if (ecKey is not null)
-                    {
-                        if (!ecKey.VerifyData(artifact.Span, sigBytes, hash, DSASignatureFormat.Rfc3279DerSequence) &&
-                            !ecKey.VerifyData(artifact.Span, sigBytes, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-                        {
-                            throw new SignatureVerificationException("Step 8 (signature): ECDSA signature verification failed.");
-                        }
-                    }
-                    else if (rsaKey is not null)
-                    {
-                        if (!rsaKey.VerifyData(artifact.Span, sigBytes, hash, RSASignaturePadding.Pss) &&
-                            !rsaKey.VerifyData(artifact.Span, sigBytes, hash, RSASignaturePadding.Pkcs1))
-                        {
-                            throw new SignatureVerificationException("Step 8 (signature): RSA signature verification failed.");
-                        }
-                    }
-                    else
-                    {
-                        throw new SignatureVerificationException("Step 8 (signature): unsupported key type.");
-                    }
-                }
-
-                return;
-
-            case BundleProto.ContentOneofCase.DsseEnvelope:
-                Io.Intoto.Envelope envelope = model.DsseEnvelope;
-                if (envelope.Signatures.Count != 1)
-                {
-                    throw new SignatureVerificationException("Step 8 (signature): DSSE envelope must contain exactly one signature.");
-                }
-
-                byte[] pae = Dsse.PreAuthenticationEncoding(envelope.PayloadType, envelope.Payload.Span);
-                byte[] dssSig = envelope.Signatures[0].Sig.ToByteArray();
-                if (ecKey is not null)
-                {
-                    if (!ecKey.VerifyData(pae, dssSig, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence) &&
-                        !ecKey.VerifyData(pae, dssSig, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
-                    {
-                        throw new SignatureVerificationException("Step 8 (signature): ECDSA DSSE signature verification failed.");
-                    }
-                }
-                else if (rsaKey is not null)
-                {
-                    if (!rsaKey.VerifyData(pae, dssSig, HashAlgorithmName.SHA256, RSASignaturePadding.Pss) &&
-                        !rsaKey.VerifyData(pae, dssSig, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1))
-                    {
-                        throw new SignatureVerificationException("Step 8 (signature): RSA DSSE signature verification failed.");
-                    }
-                }
-                else
-                {
-                    throw new SignatureVerificationException("Step 8 (signature): unsupported key type.");
-                }
-
-                return;
-
-            default:
-                throw new BundleParseException("Step 1 (bundle parse): bundle does not contain message_signature or dsse_envelope.");
+            _logger.LogInformation("Sigstore managed-key verification completed successfully.");
+            SignerIdentity identity = new SignerIdentity(string.Empty, string.Empty, null);
+            return new VerificationResult(true, identity, Array.Empty<X509Certificate2>(), tlogEntry, steps);
         }
     }
 
@@ -312,22 +245,14 @@ public sealed class VerificationPipeline
             issuer = issuerV1;
         }
 
-        string subjectMaterial;
-        if (X509Extensions.TryGetFulcioStringExtension(leaf, X509Extensions.OidcTokenSubjectOid, out string tokenSubject))
-        {
-            subjectMaterial = tokenSubject;
-        }
-        else if (X509Extensions.TryGetPrimaryIdentityUri(leaf, out string uri))
-        {
-            subjectMaterial = uri;
-        }
-        else
-        {
-            subjectMaterial = leaf.Subject;
-        }
-
+        // The certificate identity is the Subject Alternative Name (email, URI, or Fulcio otherName).
+        IReadOnlyList<string> sans = X509Extensions.GetSubjectAlternativeNames(leaf);
+        string subject = sans.Count > 0 ? sans[0] : leaf.Subject;
         X509Extensions.TryGetPrimaryIdentityUri(leaf, out string? sanUri);
-        return new SignerIdentity(issuer, subjectMaterial, sanUri);
+        return new SignerIdentity(issuer, subject, string.IsNullOrEmpty(sanUri) ? null : sanUri)
+        {
+            SubjectAlternativeNames = sans,
+        };
     }
 
     private static void EnforceIdentityPolicy(SignerIdentity identity, VerificationPolicy policy)
@@ -337,22 +262,32 @@ public sealed class VerificationPipeline
             throw new IdentityPolicyException($"Step 4 (identity policy): OIDC issuer mismatch. Expected '{policy.ExpectedOidcIssuer}' but found '{identity.OidcIssuer}'.");
         }
 
+        IReadOnlyList<string> candidates = identity.SubjectAlternativeNames.Count > 0
+            ? identity.SubjectAlternativeNames
+            : new[] { identity.Subject };
+
         switch (policy.CertificateIdentityMatcher)
         {
             case CertificateIdentityMatcher.ExactMatch exact:
-                if (!string.Equals(identity.Subject, exact.Expected, StringComparison.Ordinal))
+                foreach (string candidate in candidates)
                 {
-                    throw new IdentityPolicyException($"Step 4 (identity policy): identity mismatch. Expected '{exact.Expected}' but found '{identity.Subject}'.");
+                    if (string.Equals(candidate, exact.Expected, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
                 }
 
-                break;
+                throw new IdentityPolicyException($"Step 4 (identity policy): identity mismatch. Expected '{exact.Expected}' but found '{identity.Subject}'.");
             case CertificateIdentityMatcher.RegexMatch rx:
-                if (!rx.Pattern.IsMatch(identity.Subject))
+                foreach (string candidate in candidates)
                 {
-                    throw new IdentityPolicyException($"Step 4 (identity policy): identity '{identity.Subject}' did not match required pattern.");
+                    if (rx.Pattern.IsMatch(candidate))
+                    {
+                        return;
+                    }
                 }
 
-                break;
+                throw new IdentityPolicyException($"Step 4 (identity policy): identity '{identity.Subject}' did not match required pattern.");
             default:
                 throw new IdentityPolicyException("Step 4 (identity policy): unsupported identity matcher.");
         }
@@ -942,22 +877,22 @@ public sealed class VerificationPipeline
         return ReadOnlyMemory<byte>.Empty;
     }
 
-    private void VerifyArtifactCryptography(BundleProto model, X509Certificate2 leaf, ReadOnlyMemory<byte> artifact)
+    private void VerifyContent(BundleProto model, PublicKeyVerifier key, X509Certificate2? leaf, ArtifactInput artifact)
     {
         switch (model.ContentCase)
         {
             case BundleProto.ContentOneofCase.MessageSignature:
-                VerifyHashedMessageSignature(model.MessageSignature, leaf, artifact.Span);
+                VerifyMessageSignature(model.MessageSignature, key, leaf, artifact);
                 return;
             case BundleProto.ContentOneofCase.DsseEnvelope:
-                VerifyDsseEnvelope(model.DsseEnvelope, leaf, artifact.Span);
+                VerifyDsseEnvelope(model.DsseEnvelope, key, leaf, artifact);
                 return;
             default:
                 throw new BundleParseException("Step 1 (bundle parse): bundle does not contain message_signature or dsse_envelope content.");
         }
     }
 
-    private void VerifyHashedMessageSignature(MessageSignature signature, X509Certificate2 leaf, ReadOnlySpan<byte> artifact)
+    private void VerifyMessageSignature(MessageSignature signature, PublicKeyVerifier key, X509Certificate2? leaf, ArtifactInput artifact)
     {
         if (signature.MessageDigest is null)
         {
@@ -965,29 +900,43 @@ public sealed class VerificationPipeline
         }
 
         HashAlgorithmName hash = MapHashAlgorithm(signature.MessageDigest.Algorithm);
-        ReadOnlySpan<byte> expected = signature.MessageDigest.Digest.Span;
+        byte[] expected = signature.MessageDigest.Digest.ToByteArray();
+        ReadOnlySpan<byte> sigBytes = signature.Signature.Span;
 
-        // If the artifact is already a digest (same length as expected), compare directly.
-        // Otherwise, hash the artifact and compare, then verify the signature.
-        bool isPrecomputedDigest = artifact.Length == expected.Length && artifact.SequenceEqual(expected);
-        if (!isPrecomputedDigest)
+        // Legacy behaviour: raw bytes equal to the bundle's digest are treated as that digest.
+        ArtifactDigest? digest = artifact.Digest;
+        if (digest is null && artifact.Bytes.Length == expected.Length && artifact.Bytes.Span.SequenceEqual(expected))
         {
-            byte[] digest = ComputeDigest(hash, artifact);
-            if (!digest.AsSpan().SequenceEqual(expected))
+            digest = new ArtifactDigest(hash, expected);
+        }
+
+        if (digest is not null)
+        {
+            if (digest.Algorithm != hash || !digest.Value.Span.SequenceEqual(expected))
             {
                 throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match message_digest in the bundle.");
             }
 
-            // Verify signature over the original artifact bytes
-            ReadOnlySpan<byte> sigBytes = signature.Signature.Span;
-            _signatureVerifier.VerifyArtifactSignature(leaf, artifact, sigBytes, hash);
+            // Ed25519 signs the message itself, so a digest cannot be checked against it; the transparency log
+            // entry (already verified to carry this digest and signature) vouches for the pair.
+            if (!key.IsEd25519 && !key.VerifyDigest(expected, sigBytes, hash))
+            {
+                throw new SignatureVerificationException("Step 8 (signature): signature verification failed for the artifact digest.");
+            }
+
+            return;
         }
-        // For pre-computed digest: digest matches, but we cannot verify the signature
-        // because we don't have the original artifact bytes. The digest match + tlog
-        // inclusion is sufficient per the Sigstore client spec.
+
+        byte[] computed = ComputeDigest(hash, artifact.Bytes.Span);
+        if (!computed.AsSpan().SequenceEqual(expected))
+        {
+            throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match message_digest in the bundle.");
+        }
+
+        VerifySignature(key, leaf, artifact.Bytes.Span, sigBytes, hash);
     }
 
-    private void VerifyDsseEnvelope(Envelope envelope, X509Certificate2 leaf, ReadOnlySpan<byte> expectedArtifact)
+    private void VerifyDsseEnvelope(Envelope envelope, PublicKeyVerifier key, X509Certificate2? leaf, ArtifactInput artifact)
     {
         if (envelope.Signatures.Count != 1)
         {
@@ -995,103 +944,136 @@ public sealed class VerificationPipeline
         }
 
         byte[] pae = Dsse.PreAuthenticationEncoding(envelope.PayloadType, envelope.Payload.Span);
-        byte[] sig = envelope.Signatures[0].Sig.ToByteArray();
-        _signatureVerifier.VerifyArtifactSignature(leaf, pae, sig, HashAlgorithmName.SHA256);
+        VerifySignature(key, leaf, pae, envelope.Signatures[0].Sig.Span, key.DefaultHashAlgorithm);
 
-        // For in-toto statements, the payload is a JSON statement referencing artifacts
-        // by digest in a subjects list. Try in-toto subject matching first if the payload
-        // type indicates in-toto; fall back to direct byte comparison or digest comparison.
-        if (string.Equals(envelope.PayloadType, "application/vnd.in-toto+json", StringComparison.Ordinal) &&
-            TryVerifyInTotoSubjectDigest(envelope.Payload.Span, expectedArtifact))
+        ReadOnlySpan<byte> payload = envelope.Payload.Span;
+        if (string.Equals(envelope.PayloadType, "application/vnd.in-toto+json", StringComparison.Ordinal))
         {
-            // in-toto subject digest matched
+            if (artifact.Digest is null && artifact.Bytes.Span.SequenceEqual(payload))
+            {
+                return; // caller passed the statement itself
+            }
+
+            if (MatchesInTotoSubject(payload, artifact))
+            {
+                return;
+            }
+
+            throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match any in-toto statement subject.");
         }
-        else if (!expectedArtifact.SequenceEqual(envelope.Payload.Span))
+
+        if (artifact.Digest is not null)
         {
-            // If artifact is a pre-computed digest, compare against hash of the payload
-            if (expectedArtifact.Length == 32)
+            byte[] payloadDigest = ComputeDigest(artifact.Digest.Algorithm, payload);
+            if (!artifact.Digest.Value.Span.SequenceEqual(payloadDigest))
             {
-                byte[] payloadDigest = SHA256.HashData(envelope.Payload.Span);
-                if (!expectedArtifact.SequenceEqual(payloadDigest))
-                {
-                    throw new SignatureVerificationException("Step 8 (signature): provided artifact digest does not match DSSE payload hash.");
-                }
+                throw new SignatureVerificationException("Step 8 (signature): provided artifact digest does not match DSSE payload hash.");
             }
-            else
+
+            return;
+        }
+
+        if (!artifact.Bytes.Span.SequenceEqual(payload))
+        {
+            // Legacy behaviour: a raw SHA-256 digest of the payload.
+            if (artifact.Bytes.Length == 32 && artifact.Bytes.Span.SequenceEqual(SHA256.HashData(payload)))
             {
-                throw new SignatureVerificationException("Step 8 (signature): provided artifact bytes do not match DSSE payload.");
+                return;
             }
+
+            throw new SignatureVerificationException("Step 8 (signature): provided artifact bytes do not match DSSE payload.");
         }
     }
 
-    private static bool TryVerifyInTotoSubjectDigest(ReadOnlySpan<byte> payloadBytes, ReadOnlySpan<byte> artifact)
+    private void VerifySignature(PublicKeyVerifier key, X509Certificate2? leaf, ReadOnlySpan<byte> data, ReadOnlySpan<byte> signature, HashAlgorithmName hash)
     {
+        if (leaf is not null)
+        {
+            _signatureVerifier.VerifyArtifactSignature(leaf, data, signature, hash);
+            return;
+        }
+
+        if (!key.VerifyData(data, signature, hash))
+        {
+            throw new SignatureVerificationException("Step 8 (signature): signature verification failed with the provided public key.");
+        }
+    }
+
+    private static bool MatchesInTotoSubject(ReadOnlySpan<byte> payloadBytes, ArtifactInput artifact)
+    {
+        JsonDocument doc;
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(payloadBytes.ToArray());
-            JsonElement root = doc.RootElement;
+            doc = JsonDocument.Parse(payloadBytes.ToArray());
+        }
+        catch (JsonException)
+        {
+            throw new SignatureVerificationException("Step 8 (signature): DSSE payload is not a valid in-toto statement.");
+        }
 
-            if (!root.TryGetProperty("subject", out JsonElement subjects) || subjects.ValueKind != JsonValueKind.Array)
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+                !doc.RootElement.TryGetProperty("subject", out JsonElement subjects) ||
+                subjects.ValueKind != JsonValueKind.Array)
             {
-                return false; // not a valid in-toto statement
+                throw new SignatureVerificationException("Step 8 (signature): in-toto statement has no subjects.");
             }
 
-            // Collect all subject digests to check against
-            List<string> subjectDigests = new List<string>();
             foreach (JsonElement subject in subjects.EnumerateArray())
             {
-                if (subject.TryGetProperty("digest", out JsonElement digests) &&
-                    digests.TryGetProperty("sha256", out JsonElement sha256))
+                if (!subject.TryGetProperty("digest", out JsonElement digests) || digests.ValueKind != JsonValueKind.Object)
                 {
-                    string? hex = sha256.GetString();
-                    if (hex is not null)
+                    continue;
+                }
+
+                foreach ((string name, HashAlgorithmName algorithm) in InTotoDigestAlgorithms)
+                {
+                    if (!digests.TryGetProperty(name, out JsonElement hexElement) || hexElement.ValueKind != JsonValueKind.String)
                     {
-                        subjectDigests.Add(hex);
+                        continue;
+                    }
+
+                    byte[] subjectDigest;
+                    try
+                    {
+                        subjectDigest = Convert.FromHexString(hexElement.GetString()!);
+                    }
+                    catch (FormatException)
+                    {
+                        continue;
+                    }
+
+                    if (artifact.Digest is not null)
+                    {
+                        if (artifact.Digest.Algorithm == algorithm && artifact.Digest.Value.Span.SequenceEqual(subjectDigest))
+                        {
+                            return true;
+                        }
+
+                        continue;
+                    }
+
+                    ReadOnlySpan<byte> bytes = artifact.Bytes.Span;
+                    if (ComputeDigest(algorithm, bytes).AsSpan().SequenceEqual(subjectDigest) ||
+                        bytes.SequenceEqual(subjectDigest))
+                    {
+                        // The second form is the legacy "raw digest bytes" input.
+                        return true;
                     }
                 }
             }
 
-            if (subjectDigests.Count == 0)
-            {
-                return false;
-            }
-
-            // If artifact is 32 bytes (SHA-256 digest), it might be a pre-computed digest.
-            // Try both: treat as raw digest, and hash it as artifact bytes.
-            string artifactAsDigestHex = Convert.ToHexString(artifact).ToLowerInvariant();
-            foreach (string subjectHex in subjectDigests)
-            {
-                // Direct comparison: artifact bytes ARE the digest
-                if (artifact.Length == 32 &&
-                    string.Equals(subjectHex, artifactAsDigestHex, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            // Hash the artifact and compare
-            byte[] artifactDigest = SHA256.HashData(artifact);
-            string artifactDigestHex = Convert.ToHexString(artifactDigest).ToLowerInvariant();
-            foreach (string subjectHex in subjectDigests)
-            {
-                if (string.Equals(subjectHex, artifactDigestHex, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-
-            // Has subjects but none matched — this is a genuine mismatch
-            throw new SignatureVerificationException("Step 8 (signature): artifact digest does not match any in-toto statement subject.");
-        }
-        catch (SignatureVerificationException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return false; // couldn't parse as in-toto
+            return false;
         }
     }
+
+    private static readonly (string Name, HashAlgorithmName Algorithm)[] InTotoDigestAlgorithms =
+    {
+        ("sha256", HashAlgorithmName.SHA256),
+        ("sha384", HashAlgorithmName.SHA384),
+        ("sha512", HashAlgorithmName.SHA512),
+    };
 
     private static HashAlgorithmName MapHashAlgorithm(Dev.Sigstore.Common.V1.HashAlgorithm algorithm)
     {
@@ -1110,218 +1092,29 @@ public sealed class VerificationPipeline
 
     private static byte[] ComputeDigest(HashAlgorithmName name, ReadOnlySpan<byte> artifact)
     {
-        if (name == HashAlgorithmName.SHA256)
+        if (name == HashAlgorithmName.SHA256 || name == HashAlgorithmName.SHA384 || name == HashAlgorithmName.SHA512)
         {
-            return SHA256.HashData(artifact);
-        }
-
-        if (name == HashAlgorithmName.SHA384)
-        {
-            return SHA384.HashData(artifact);
-        }
-
-        if (name == HashAlgorithmName.SHA512)
-        {
-            return SHA512.HashData(artifact);
+            return TlogBodyVerifier.Hash(name, artifact);
         }
 
         throw new SignatureVerificationException("Step 8 (signature): unsupported digest algorithm.");
     }
 
-    private static void VerifyCanonicalizedBody(TransparencyLogEntry entry, BundleProto model)
+    /// <summary>Artifact bytes or a pre-computed digest.</summary>
+    private readonly struct ArtifactInput
     {
-        if (entry.CanonicalizedBody.Length == 0)
+        private ArtifactInput(ReadOnlyMemory<byte> bytes, ArtifactDigest? digest)
         {
-            return;
+            Bytes = bytes;
+            Digest = digest;
         }
 
-        try
-        {
-            byte[] bodyBytes = entry.CanonicalizedBody.ToByteArray();
-            // canonicalizedBody is base64-encoded in bundle JSON
-            string bodyJson;
-            try
-            {
-                bodyJson = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(
-                    System.Text.Encoding.UTF8.GetString(bodyBytes)));
-            }
-            catch (FormatException)
-            {
-                bodyJson = System.Text.Encoding.UTF8.GetString(bodyBytes);
-            }
+        public ReadOnlyMemory<byte> Bytes { get; }
 
-            using JsonDocument doc = JsonDocument.Parse(bodyJson);
-            JsonElement root = doc.RootElement;
+        public ArtifactDigest? Digest { get; }
 
-            string kind = root.TryGetProperty("kind", out JsonElement kindEl) ? kindEl.GetString() ?? "" : "";
+        public static ArtifactInput FromBytes(ReadOnlyMemory<byte> bytes) => new ArtifactInput(bytes, null);
 
-            if (!root.TryGetProperty("spec", out JsonElement spec))
-            {
-                return;
-            }
-
-            switch (kind)
-            {
-                case "hashedrekord":
-                    VerifyHashedRekordBody(spec, model);
-                    break;
-                case "dsse":
-                    VerifyDsseBody(spec, model);
-                    break;
-                case "intoto":
-                    VerifyIntotoBody(spec, model);
-                    break;
-            }
-        }
-        catch (TransparencyLogException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            // If we can't parse the body, skip the cross-check
-        }
-    }
-
-    private static void VerifyHashedRekordBody(JsonElement spec, BundleProto model)
-    {
-        // Cross-check artifact hash
-        if (model.ContentCase == BundleProto.ContentOneofCase.MessageSignature &&
-            model.MessageSignature.MessageDigest is not null)
-        {
-            if (spec.TryGetProperty("data", out JsonElement data) &&
-                data.TryGetProperty("hash", out JsonElement hash) &&
-                hash.TryGetProperty("value", out JsonElement hashValue))
-            {
-                string? entryHash = hashValue.GetString();
-                string bundleHash = Convert.ToHexString(
-                    model.MessageSignature.MessageDigest.Digest.Span).ToLowerInvariant();
-                if (entryHash is not null &&
-                    !string.Equals(entryHash, bundleHash, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new TransparencyLogException(
-                        "Step 6 (transparency log): canonicalized body hash does not match bundle message digest.");
-                }
-            }
-        }
-
-        // Cross-check signature
-        if (spec.TryGetProperty("signature", out JsonElement sigEl) &&
-            sigEl.TryGetProperty("content", out JsonElement sigContent))
-        {
-            CompareSignature(sigContent.GetString(), model);
-        }
-    }
-
-    private static void VerifyDsseBody(JsonElement spec, BundleProto model)
-    {
-        if (model.ContentCase != BundleProto.ContentOneofCase.DsseEnvelope)
-        {
-            return;
-        }
-
-        // dsse v0.0.1: spec.signatures[].signature
-        if (spec.TryGetProperty("signatures", out JsonElement sigs) &&
-            sigs.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement sig in sigs.EnumerateArray())
-            {
-                if (sig.TryGetProperty("signature", out JsonElement sigVal))
-                {
-                    CompareSignature(sigVal.GetString(), model);
-                    return;
-                }
-            }
-        }
-
-        // dsse v0.0.2: spec.dsseV002.signatures[].content
-        if (spec.TryGetProperty("dsseV002", out JsonElement v002))
-        {
-            if (v002.TryGetProperty("signatures", out JsonElement sigs2) &&
-                sigs2.ValueKind == JsonValueKind.Array)
-            {
-                foreach (JsonElement sig in sigs2.EnumerateArray())
-                {
-                    if (sig.TryGetProperty("content", out JsonElement sigVal))
-                    {
-                        CompareSignature(sigVal.GetString(), model);
-                        return;
-                    }
-                }
-            }
-        }
-    }
-
-    private static void VerifyIntotoBody(JsonElement spec, BundleProto model)
-    {
-        if (model.ContentCase != BundleProto.ContentOneofCase.DsseEnvelope)
-        {
-            return;
-        }
-
-        // intoto v0.0.2: spec.content.envelope.signatures[].sig
-        // The sig field is double base64-encoded: base64(base64(raw_sig_bytes))
-        if (spec.TryGetProperty("content", out JsonElement content) &&
-            content.TryGetProperty("envelope", out JsonElement envelope) &&
-            envelope.TryGetProperty("signatures", out JsonElement sigs) &&
-            sigs.ValueKind == JsonValueKind.Array)
-        {
-            foreach (JsonElement sig in sigs.EnumerateArray())
-            {
-                if (sig.TryGetProperty("sig", out JsonElement sigVal))
-                {
-                    string? entrySigDoubleB64 = sigVal.GetString();
-                    if (entrySigDoubleB64 is null)
-                    {
-                        continue;
-                    }
-
-                    // Decode one level of base64 to get the actual base64 sig string
-                    string entrySigB64;
-                    try
-                    {
-                        entrySigB64 = System.Text.Encoding.ASCII.GetString(
-                            Convert.FromBase64String(entrySigDoubleB64));
-                    }
-                    catch (FormatException)
-                    {
-                        // Not double-encoded, use as-is
-                        entrySigB64 = entrySigDoubleB64;
-                    }
-
-                    CompareSignature(entrySigB64, model);
-                    return;
-                }
-            }
-        }
-    }
-
-    private static void CompareSignature(string? entrySig, BundleProto model)
-    {
-        if (entrySig is null)
-        {
-            return;
-        }
-
-        byte[]? bundleSig = null;
-        if (model.ContentCase == BundleProto.ContentOneofCase.MessageSignature)
-        {
-            bundleSig = model.MessageSignature.Signature.ToByteArray();
-        }
-        else if (model.ContentCase == BundleProto.ContentOneofCase.DsseEnvelope &&
-                 model.DsseEnvelope.Signatures.Count > 0)
-        {
-            bundleSig = model.DsseEnvelope.Signatures[0].Sig.ToByteArray();
-        }
-
-        if (bundleSig is not null)
-        {
-            string bundleSigB64 = Convert.ToBase64String(bundleSig);
-            if (!string.Equals(entrySig, bundleSigB64, StringComparison.Ordinal))
-            {
-                throw new TransparencyLogException(
-                    "Step 6 (transparency log): canonicalized body signature does not match bundle signature.");
-            }
-        }
+        public static ArtifactInput FromDigest(ArtifactDigest digest) => new ArtifactInput(ReadOnlyMemory<byte>.Empty, digest);
     }
 }

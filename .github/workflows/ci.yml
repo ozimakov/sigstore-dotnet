@@ -59,3 +59,22 @@ jobs:
           files: '**/coverage.cobertura.xml'
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+
+  # Official cross-client test suite against Sigstore production (needs an OIDC token for signing tests,
+  # which pull requests from forks do not get).
+  conformance:
+    needs: build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/conformance.yml
+
+  # Sign/verify round trips against sigstore-python and cosign.
+  interop:
+    needs: build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/interop.yml

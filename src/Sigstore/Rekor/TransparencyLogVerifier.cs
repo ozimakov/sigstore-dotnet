@@ -162,8 +162,9 @@ public sealed class TransparencyLogVerifier : ITransparencyLogVerifier
             {
                 using ECDsa key = ECDsa.Create();
                 key.ImportSubjectPublicKeyInfo(spki, out _);
-                verified = key.VerifyData(payloadBytes, setSignature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)
-                    || key.VerifyData(payloadBytes, setSignature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                HashAlgorithmName hash = SignedNoteVerifier.HashForEcKeySize(key.KeySize);
+                verified = key.VerifyData(payloadBytes, setSignature, hash, DSASignatureFormat.Rfc3279DerSequence)
+                    || key.VerifyData(payloadBytes, setSignature, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
             }
             catch (CryptographicException)
             {
@@ -197,19 +198,45 @@ public sealed class TransparencyLogVerifier : ITransparencyLogVerifier
     private static TransparencyLogInstance? SelectLogInstance(TransparencyLogEntry entry, TrustedRoot trustedRoot)
     {
         ReadOnlySpan<byte> wanted = entry.LogId is null ? ReadOnlySpan<byte>.Empty : entry.LogId.KeyId.Span;
+        if (wanted.Length == 0)
+        {
+            throw new TransparencyLogException("Step 6 (transparency log): log entry does not carry a log ID.");
+        }
+
+        string? validityError = null;
         for (int i = 0; i < trustedRoot.Tlogs.Count; i++)
         {
             TransparencyLogInstance candidate = trustedRoot.Tlogs[i];
             ReadOnlySpan<byte> candidateId = candidate.LogId is null ? ReadOnlySpan<byte>.Empty : candidate.LogId.KeyId.Span;
-            if (wanted.Length > 0 && candidateId.SequenceEqual(wanted))
+            if (!candidateId.SequenceEqual(wanted))
             {
-                return candidate;
+                continue;
             }
+
+            Dev.Sigstore.Common.V1.TimeRange? validFor = candidate.PublicKey?.ValidFor;
+            if (validFor?.Start is null)
+            {
+                validityError = "Step 6 (transparency log): trusted root transparency log key has no validity start.";
+                continue;
+            }
+
+            if (entry.IntegratedTime > 0)
+            {
+                DateTimeOffset integrated = DateTimeOffset.FromUnixTimeSeconds(entry.IntegratedTime);
+                if (integrated < validFor.Start.ToDateTimeOffset() ||
+                    (validFor.End is not null && integrated > validFor.End.ToDateTimeOffset()))
+                {
+                    validityError = "Step 6 (transparency log): log entry was integrated outside the trusted log key's validity period.";
+                    continue;
+                }
+            }
+
+            return candidate;
         }
 
-        if (trustedRoot.Tlogs.Count > 0)
+        if (validityError is not null)
         {
-            return trustedRoot.Tlogs[0];
+            throw new TransparencyLogException(validityError);
         }
 
         return null;

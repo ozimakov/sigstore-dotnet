@@ -26,4 +26,10 @@ public sealed record SignerIdentity
 
     /// <summary>SAN URI, when available.</summary>
     public string? SubjectAlternativeNameUri { get; }
+
+    /// <summary>
+    /// All identity values from the certificate's Subject Alternative Name extension (email addresses, URIs,
+    /// and Fulcio otherName identities), in certificate order.
+    /// </summary>
+    public IReadOnlyList<string> SubjectAlternativeNames { get; init; } = Array.Empty<string>();
 }

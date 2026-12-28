@@ -140,8 +140,9 @@ public static class SignedNoteVerifier
         {
             using ECDsa key = ECDsa.Create();
             key.ImportSubjectPublicKeyInfo(spkiDer, out _);
-            return key.VerifyData(message, signature, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence) ||
-                   key.VerifyData(message, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            HashAlgorithmName hash = HashForEcKeySize(key.KeySize);
+            return key.VerifyData(message, signature, hash, DSASignatureFormat.Rfc3279DerSequence) ||
+                   key.VerifyData(message, signature, hash, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         }
         catch (CryptographicException)
         {
@@ -224,6 +225,13 @@ public static class SignedNoteVerifier
 
         return null;
     }
+
+    internal static HashAlgorithmName HashForEcKeySize(int keySize) => keySize switch
+    {
+        384 => HashAlgorithmName.SHA384,
+        521 => HashAlgorithmName.SHA512,
+        _ => HashAlgorithmName.SHA256,
+    };
 
     internal static string ExtractAlgorithmOid(ReadOnlySpan<byte> spkiDer)
     {

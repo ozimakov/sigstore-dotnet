@@ -2,32 +2,35 @@ name: Interop
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: '0 7 * * 1'
 
+permissions:
+  contents: read
+
 env:
-  CERT_IDENTITY: "https://github.com/ozimakov/sigstore-dotnet/.github/workflows/interop.yml@refs/heads/main"
+  # Bundles are signed with this run's OIDC token; when called from CI the token's identity is the caller
+  # workflow (job_workflow_ref), so the expected identity is computed in the "Get OIDC token" step.
   CERT_OIDC_ISSUER: "https://token.actions.githubusercontent.com"
 
 jobs:
   interop:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
@@ -35,7 +38,7 @@ jobs:
         run: pip install sigstore
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@v4
 
       - name: Publish .NET conformance CLI
         run: dotnet publish src/Sigstore.Conformance/Sigstore.Conformance.csproj -c Release --framework net11.0 -o sigstore-tool
@@ -50,12 +53,16 @@ jobs:
 
       - name: Get OIDC token
         id: token
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         with:
           script: |
             const token = await core.getIDToken('sigstore');
             core.setSecret(token);
             core.setOutput('value', token);
+            // The certificate SAN is the job_workflow_ref claim, e.g.
+            // https://github.com/<owner>/<repo>/.github/workflows/ci.yml@refs/heads/main
+            const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+            core.exportVariable('CERT_IDENTITY', `https://github.com/${claims.job_workflow_ref}`);
 
       # ═══════════════════════════════════════════════════════════════
       # 1. message_signature: .NET → Python

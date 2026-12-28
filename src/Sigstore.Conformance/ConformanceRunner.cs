@@ -109,7 +109,17 @@ public static class ConformanceRunner
 
 
         string bundleJson = await File.ReadAllTextAsync(bundlePath).ConfigureAwait(false);
-        ReadOnlyMemory<byte> artifact = await LoadArtifactOrDigestAsync(fileOrDigest).ConfigureAwait(false);
+        // Per the CLI protocol a digest is "sha256:/sha384:/sha512:" + hex and must not name a file on disk.
+        ArtifactDigest? digest = null;
+        ReadOnlyMemory<byte> artifact = ReadOnlyMemory<byte>.Empty;
+        if (!File.Exists(fileOrDigest) && ArtifactDigest.TryParse(fileOrDigest, out ArtifactDigest? parsed))
+        {
+            digest = parsed;
+        }
+        else
+        {
+            artifact = await File.ReadAllBytesAsync(fileOrDigest).ConfigureAwait(false);
+        }
 
         string? trustedRootJson = null;
         if (trustedRootPath is not null)
@@ -123,10 +133,10 @@ public static class ConformanceRunner
             if (keyPath is not null)
             {
                 // Managed-key verification: skip Fulcio chain + identity policy
-                VerificationPolicy anyPolicy = VerificationPolicy.ForExact("*", "*");
                 string keyPem = await File.ReadAllTextAsync(keyPath).ConfigureAwait(false);
-                VerificationResult result = await verifier.VerifyWithKeyAsync(
-                    bundleJson, artifact, keyPem, trustedRootJson, CancellationToken.None).ConfigureAwait(false);
+                VerificationResult result = digest is not null
+                    ? await verifier.VerifyWithKeyAsync(bundleJson, digest, keyPem, trustedRootJson, CancellationToken.None).ConfigureAwait(false)
+                    : await verifier.VerifyWithKeyAsync(bundleJson, artifact, keyPem, trustedRootJson, CancellationToken.None).ConfigureAwait(false);
                 if (!result.IsSuccess)
                 {
                     return 1;
@@ -142,8 +152,9 @@ public static class ConformanceRunner
             }
 
             VerificationPolicy policy = VerificationPolicy.ForExact(certificateOidcIssuer, certificateIdentity);
-            VerificationResult keylessResult = await verifier.VerifyAsync(
-                bundleJson, artifact, policy, trustedRootJson, CancellationToken.None).ConfigureAwait(false);
+            VerificationResult keylessResult = digest is not null
+                ? await verifier.VerifyAsync(bundleJson, digest, policy, trustedRootJson, CancellationToken.None).ConfigureAwait(false)
+                : await verifier.VerifyAsync(bundleJson, artifact, policy, trustedRootJson, CancellationToken.None).ConfigureAwait(false);
             if (!keylessResult.IsSuccess)
             {
                 return 1;
@@ -160,6 +171,8 @@ public static class ConformanceRunner
 
     private static async Task<int> RunSignAsync(ReadOnlyMemory<string> args)
     {
+        bool staging = false;
+        bool inToto = false;
         string? identityToken = null;
         string? bundleOutputPath = null;
         string? artifactPath = null;
@@ -169,28 +182,26 @@ public static class ConformanceRunner
         for (int i = 0; i < args.Length; i++)
         {
             string a = args.Span[i];
-            if (string.Equals(a, "--identity-token", StringComparison.Ordinal) && i + 1 < args.Length)
+            switch (a)
             {
-                identityToken = args.Span[++i];
-                continue;
-            }
-
-            if (string.Equals(a, "--bundle", StringComparison.Ordinal) && i + 1 < args.Length)
-            {
-                bundleOutputPath = args.Span[++i];
-                continue;
-            }
-
-            if (string.Equals(a, "--trusted-root", StringComparison.Ordinal) && i + 1 < args.Length)
-            {
-                trustedRootPath = args.Span[++i];
-                continue;
-            }
-
-            if (string.Equals(a, "--signing-config", StringComparison.Ordinal) && i + 1 < args.Length)
-            {
-                signingConfigPath = args.Span[++i];
-                continue;
+                case "--staging":
+                    staging = true;
+                    continue;
+                case "--in-toto":
+                    inToto = true;
+                    continue;
+                case "--identity-token" when i + 1 < args.Length:
+                    identityToken = args.Span[++i];
+                    continue;
+                case "--bundle" when i + 1 < args.Length:
+                    bundleOutputPath = args.Span[++i];
+                    continue;
+                case "--trusted-root" when i + 1 < args.Length:
+                    trustedRootPath = args.Span[++i];
+                    continue;
+                case "--signing-config" when i + 1 < args.Length:
+                    signingConfigPath = args.Span[++i];
+                    continue;
             }
 
             if (a.StartsWith("--", StringComparison.Ordinal))
@@ -198,10 +209,7 @@ public static class ConformanceRunner
                 continue;
             }
 
-            if (artifactPath is null)
-            {
-                artifactPath = a;
-            }
+            artifactPath ??= a;
         }
 
         if (identityToken is null || bundleOutputPath is null || artifactPath is null)
@@ -212,83 +220,43 @@ public static class ConformanceRunner
 
         byte[] artifact = await File.ReadAllBytesAsync(artifactPath).ConfigureAwait(false);
 
-        using HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-
-        // Determine trusted root
-        TrustedRoot trustedRoot;
-        if (trustedRootPath is not null)
-        {
-            string trJson = await File.ReadAllTextAsync(trustedRootPath).ConfigureAwait(false);
-            var parser = new Google.Protobuf.JsonParser(
-                Google.Protobuf.JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
-            trustedRoot = parser.Parse<TrustedRoot>(trJson);
-        }
-        else
-        {
-            TufClient tufClient = new TufClient(http, NullLogger<TufClient>.Instance);
-            trustedRoot = await tufClient.FetchPublicGoodTrustedRootAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-
-        // Determine signing endpoints from signing config or defaults
-        Uri fulcioUrl = new Uri("https://fulcio.sigstore.dev/");
-        Uri rekorUrl = new Uri("https://rekor.sigstore.dev/");
-        Uri? tsaUrl = null;
-        string rekorVersion = "0.0.1";
-
-        if (signingConfigPath is not null)
-        {
-            string scJson = await File.ReadAllTextAsync(signingConfigPath).ConfigureAwait(false);
-            var parser = new Google.Protobuf.JsonParser(
-                Google.Protobuf.JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
-            var signingConfig = parser.Parse<Dev.Sigstore.Trustroot.V1.SigningConfig>(scJson);
-
-            // Select the first valid CA URL
-            foreach (var ca in signingConfig.CaUrls)
-            {
-                if (!string.IsNullOrEmpty(ca.Url))
-                {
-                    fulcioUrl = new Uri(ca.Url.TrimEnd('/') + "/");
-                    break;
-                }
-            }
-
-            // Select the first valid Rekor URL
-            foreach (var tlog in signingConfig.RekorTlogUrls)
-            {
-                if (!string.IsNullOrEmpty(tlog.Url))
-                {
-                    rekorUrl = new Uri(tlog.Url.TrimEnd('/') + "/");
-                    if (tlog.MajorApiVersion >= 2)
-                    {
-                        rekorVersion = "0.0.2";
-                    }
-                    break;
-                }
-            }
-
-            // Select the first valid TSA URL
-            foreach (var tsa in signingConfig.TsaUrls)
-            {
-                if (!string.IsNullOrEmpty(tsa.Url))
-                {
-                    tsaUrl = new Uri(tsa.Url.TrimEnd('/') + "/");
-                    break;
-                }
-            }
-        }
-
-        SigningPipeline pipeline = new SigningPipeline(
-            new StaticTokenProvider(identityToken),
-            new FulcioClient(http, fulcioUrl),
-            new RekorClient(http, rekorUrl, rekorVersion),
-            new CertificateVerifier(),
-            NullLogger<SigningPipeline>.Instance);
+        using HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        TufClient tufClient = new TufClient(http, NullLogger<TufClient>.Instance, CreateTufOptions(staging));
 
         try
         {
+            TrustedRoot trustedRoot = trustedRootPath is not null
+                ? TrustedRootLoader.Parse(await File.ReadAllTextAsync(trustedRootPath).ConfigureAwait(false))
+                : await tufClient.FetchTrustedRootAsync(CancellationToken.None).ConfigureAwait(false);
+
+            string signingConfigJson = signingConfigPath is not null
+                ? await File.ReadAllTextAsync(signingConfigPath).ConfigureAwait(false)
+                : System.Text.Encoding.UTF8.GetString(
+                    await tufClient.FetchTargetAsync(TufClient.SigningConfigTargetName, CancellationToken.None).ConfigureAwait(false));
+            var parser = new Google.Protobuf.JsonParser(Google.Protobuf.JsonParser.Settings.Default.WithIgnoreUnknownFields(true));
+            SigningConfig signingConfig = parser.Parse<SigningConfig>(signingConfigJson);
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            Service ca = SelectService(signingConfig.CaUrls, now, supportedMajorVersions: new[] { 1u })
+                ?? throw new InvalidOperationException("signing config has no usable Fulcio (CA) service");
+            Service rekor = SelectService(signingConfig.RekorTlogUrls, now, supportedMajorVersions: new[] { 2u, 1u })
+                ?? throw new InvalidOperationException("signing config has no usable Rekor service");
+            Service? tsa = SelectService(signingConfig.TsaUrls, now, supportedMajorVersions: new[] { 1u });
+
+            SigningPipeline pipeline = new SigningPipeline(
+                new StaticTokenProvider(identityToken),
+                new FulcioClient(http, new Uri(ca.Url.TrimEnd('/') + "/")),
+                new RekorClient(http, new Uri(rekor.Url.TrimEnd('/') + "/"), rekor.MajorApiVersion >= 2 ? "0.0.2" : "0.0.1"),
+                new CertificateVerifier(),
+                NullLogger<SigningPipeline>.Instance);
+
             SigningResult result = await pipeline.RunAsync(
-                artifact, payloadType: null, "sigstore", trustedRoot,
-                tsaUrl: tsaUrl, httpClient: http,
+                artifact,
+                payloadType: inToto ? "application/vnd.in-toto+json" : null,
+                "sigstore",
+                trustedRoot,
+                tsaUrl: tsa is null ? null : new Uri(tsa.Url),
+                httpClient: http,
                 CancellationToken.None).ConfigureAwait(false);
             await File.WriteAllTextAsync(bundleOutputPath, result.BundleJson).ConfigureAwait(false);
             return 0;
@@ -298,6 +266,38 @@ public static class ConformanceRunner
             await Console.Error.WriteLineAsync(ex.ToString()).ConfigureAwait(false);
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Picks a service that is currently valid and speaks a supported API version, preferring the newest
+    /// supported version (as the Sigstore client specification and sigstore-python do).
+    /// </summary>
+    private static Service? SelectService(IEnumerable<Service> services, DateTimeOffset now, uint[] supportedMajorVersions)
+    {
+        foreach (uint version in supportedMajorVersions)
+        {
+            foreach (Service service in services)
+            {
+                if (service.MajorApiVersion != version || string.IsNullOrEmpty(service.Url))
+                {
+                    continue;
+                }
+
+                if (service.ValidFor?.Start is not null && service.ValidFor.Start.ToDateTimeOffset() > now)
+                {
+                    continue;
+                }
+
+                if (service.ValidFor?.End is not null && service.ValidFor.End.ToDateTimeOffset() < now)
+                {
+                    continue;
+                }
+
+                return service;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -334,16 +334,5 @@ public static class ConformanceRunner
             new TufClient(http, NullLogger<TufClient>.Instance, CreateTufOptions(staging)),
             NullLogger<Verifier>.Instance);
         return verifier;
-    }
-
-    private static async Task<ReadOnlyMemory<byte>> LoadArtifactOrDigestAsync(string fileOrDigest)
-    {
-        if (fileOrDigest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) && fileOrDigest.Length == 7 + 64)
-        {
-            return Convert.FromHexString(fileOrDigest.AsSpan(7));
-        }
-
-        byte[] bytes = await File.ReadAllBytesAsync(fileOrDigest).ConfigureAwait(false);
-        return bytes;
     }
 }

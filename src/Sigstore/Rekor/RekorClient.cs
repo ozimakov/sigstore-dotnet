@@ -102,6 +102,18 @@ public sealed class RekorClient : IRekorClient
         ArgumentNullException.ThrowIfNull(envelopeJson);
         ArgumentNullException.ThrowIfNull(leafCert);
 
+        if (_hashedRekordVersion == "0.0.2")
+        {
+            // Rekor v2 logs DSSE envelopes as hashedrekord entries over the envelope's PAE.
+            using JsonDocument envelope = JsonDocument.Parse(envelopeJson);
+            JsonElement root = envelope.RootElement;
+            byte[] payload = Convert.FromBase64String(root.GetProperty("payload").GetString() ?? string.Empty);
+            string payloadType = root.GetProperty("payloadType").GetString() ?? string.Empty;
+            byte[] sig = Convert.FromBase64String(root.GetProperty("signatures")[0].GetProperty("sig").GetString() ?? string.Empty);
+            byte[] paeDigest = System.Security.Cryptography.SHA256.HashData(Crypto.Dsse.PreAuthenticationEncoding(payloadType, payload));
+            return AddHashedRekordEntryAsync(paeDigest, sig, leafCert, cancellationToken);
+        }
+
         string envelopeB64 = Convert.ToBase64String(envelopeJson);
         string certPem = ConvertToPemBase64(leafCert);
 

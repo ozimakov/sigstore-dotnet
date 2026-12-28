@@ -2,27 +2,33 @@ name: Conformance
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: '0 6 * * 1'
 
+permissions:
+  contents: read
+
 jobs:
   conformance:
+    name: conformance (${{ matrix.framework }})
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         framework: [net8.0, net9.0, net10.0, net11.0]
     permissions:
       contents: read
-      id-token: write # Required for OIDC token exchange in signing tests
+      id-token: write # OIDC token for the suite's signing tests
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x
@@ -33,30 +39,31 @@ jobs:
       - name: Publish conformance CLI
         run: dotnet publish src/Sigstore.Conformance/Sigstore.Conformance.csproj -c Release --framework ${{ matrix.framework }} -o "${GITHUB_WORKSPACE}/sigstore-tool"
 
-      # The conformance suite hits Sigstore production infra (Fulcio/Rekor/TUF).
-      # Transient infra blips show up as setup errors on the first test; retry once.
+      # The suite talks to Sigstore production infrastructure (Fulcio, Rekor, TSA, TUF). A transient outage
+      # shows up as a failure unrelated to this client, so a failed run is retried once.
       - name: Run sigstore-conformance (attempt 1)
-        id: conformance_try1
+        id: attempt1
         continue-on-error: true
-        timeout-minutes: 10
-        uses: sigstore/sigstore-conformance@v0.0.25
+        timeout-minutes: 12
+        uses: sigstore/sigstore-conformance@v0.0.30
         with:
           entrypoint: ${{ github.workspace }}/sigstore-tool/sigstore-dotnet
           skip-cpython-release-tests: true
+          skip-result-upload: true
 
       - name: Run sigstore-conformance (attempt 2)
-        if: steps.conformance_try1.outcome == 'failure'
+        if: steps.attempt1.outcome == 'failure'
         timeout-minutes: 12
-        uses: sigstore/sigstore-conformance@v0.0.25
+        uses: sigstore/sigstore-conformance@v0.0.30
         with:
           entrypoint: ${{ github.workspace }}/sigstore-tool/sigstore-dotnet
           skip-cpython-release-tests: true
+          skip-result-upload: true
 
-      - name: Upload conformance logs
+      - name: Upload conformance report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: conformance-results-${{ matrix.framework }}-${{ github.run_id }}
-          path: |
-            **/*conformance*
-            **/pytest*.log
+          name: conformance-report-${{ matrix.framework }}
+          path: conformance-report.json
+          if-no-files-found: ignore

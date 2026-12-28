@@ -101,13 +101,12 @@ public sealed class SignVerifyRoundTripTests
 
         public Signer BuildSigner()
         {
-            TransparencyLogEntry tlogEntry = BuildFakeTlogEntry(_rekorKey);
             string validJwt = BuildValidJwt(Subject, Issuer);
 
             SigningPipeline pipeline = new SigningPipeline(
                 new StaticTokenProvider(validJwt),
                 new CsrIssuingFulcioClient(_caKey, _caCert, Subject, Issuer),
-                new SucceedingRekorClient(tlogEntry),
+                new SimulatedRekorClient(_rekorKey),
                 new CertificateVerifier(),
                 NullLogger<SigningPipeline>.Instance);
 
@@ -191,7 +190,14 @@ public sealed class SignVerifyRoundTripTests
 
             root.Tlogs.Add(new TransparencyLogInstance
             {
-                PublicKey = new CommonPublicKey { RawBytes = ByteString.CopyFrom(spki) },
+                PublicKey = new CommonPublicKey
+                {
+                    RawBytes = ByteString.CopyFrom(spki),
+                    ValidFor = new Dev.Sigstore.Common.V1.TimeRange
+                    {
+                        Start = Google.Protobuf.WellKnownTypes.Timestamp.FromDateTimeOffset(DateTimeOffset.UtcNow.AddDays(-1)),
+                    },
+                },
                 LogId = new LogId { KeyId = ByteString.CopyFrom(logIdBytes) }
             });
 
@@ -206,48 +212,6 @@ public sealed class SignVerifyRoundTripTests
             root.CertificateAuthorities.Add(ca);
 
             return new Google.Protobuf.JsonFormatter(Google.Protobuf.JsonFormatter.Settings.Default).Format(root);
-        }
-
-        private static TransparencyLogEntry BuildFakeTlogEntry(ECDsa rekorKey)
-        {
-            byte[] spki = rekorKey.ExportSubjectPublicKeyInfo();
-            byte[] logIdBytes = SHA256.HashData(spki);
-
-            byte[] body = System.Text.Encoding.UTF8.GetBytes("body");
-            byte[] leafHash = Sigstore.Rekor.MerkleProof.HashLeaf(body);
-            long integratedTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            long logIndex = 0;
-
-            // Build the SET payload and sign it
-            string logIdHex = Convert.ToHexString(logIdBytes).ToLowerInvariant();
-            string bodyB64 = Convert.ToBase64String(body);
-            string setPayload = "{" +
-                "\"body\":\"" + bodyB64 + "\"," +
-                "\"integratedTime\":" + integratedTime + "," +
-                "\"logID\":\"" + logIdHex + "\"," +
-                "\"logIndex\":" + logIndex +
-                "}";
-            byte[] setSignature = rekorKey.SignData(
-                Encoding.UTF8.GetBytes(setPayload), HashAlgorithmName.SHA256);
-
-            return new TransparencyLogEntry
-            {
-                LogIndex = logIndex,
-                LogId = new LogId { KeyId = ByteString.CopyFrom(logIdBytes) },
-                IntegratedTime = integratedTime,
-                KindVersion = new KindVersion { Kind = "hashedrekord", Version = "0.0.1" },
-                CanonicalizedBody = ByteString.CopyFrom(body),
-                InclusionPromise = new InclusionPromise
-                {
-                    SignedEntryTimestamp = ByteString.CopyFrom(setSignature)
-                },
-                InclusionProof = new InclusionProof
-                {
-                    LogIndex = logIndex,
-                    TreeSize = 1,
-                    RootHash = ByteString.CopyFrom(leafHash),
-                }
-            };
         }
 
         private static string BuildValidJwt(string subject, string issuer)
@@ -344,15 +308,61 @@ public sealed class SignVerifyRoundTripTests
         }
     }
 
-    private sealed class SucceedingRekorClient : IRekorClient
+    /// <summary>
+    /// Simulates Rekor v1: builds the canonicalized body Rekor would log for the submission and returns an entry
+    /// with a single-leaf inclusion proof and a Signed Entry Timestamp from the fixture's log key.
+    /// </summary>
+    private sealed class SimulatedRekorClient : IRekorClient
     {
-        private readonly TransparencyLogEntry _entry;
-        public SucceedingRekorClient(TransparencyLogEntry entry) => _entry = entry;
+        private readonly ECDsa _rekorKey;
+
+        public SimulatedRekorClient(ECDsa rekorKey) => _rekorKey = rekorKey;
+
         public Task<TransparencyLogEntry> AddHashedRekordEntryAsync(
             byte[] d, byte[] s, X509Certificate2 c, CancellationToken ct)
-            => Task.FromResult(_entry);
+        {
+            string body = "{\"apiVersion\":\"0.0.1\",\"kind\":\"hashedrekord\",\"spec\":{\"data\":{\"hash\":{\"algorithm\":\"sha256\",\"value\":\""
+                + Convert.ToHexString(d).ToLowerInvariant() + "\"}},\"signature\":{\"content\":\"" + Convert.ToBase64String(s)
+                + "\",\"publicKey\":{\"content\":\"" + Convert.ToBase64String(Encoding.ASCII.GetBytes(c.ExportCertificatePem())) + "\"}}}}";
+            return Task.FromResult(BuildEntry(Encoding.UTF8.GetBytes(body), "hashedrekord"));
+        }
+
         public Task<TransparencyLogEntry> AddDsseEntryAsync(
             byte[] e, X509Certificate2 c, CancellationToken ct)
-            => Task.FromResult(_entry);
+        {
+            using System.Text.Json.JsonDocument envelope = System.Text.Json.JsonDocument.Parse(e);
+            byte[] payload = Convert.FromBase64String(envelope.RootElement.GetProperty("payload").GetString()!);
+            string sig = envelope.RootElement.GetProperty("signatures")[0].GetProperty("sig").GetString()!;
+            string body = "{\"apiVersion\":\"0.0.1\",\"kind\":\"dsse\",\"spec\":{\"envelopeHash\":{\"algorithm\":\"sha256\",\"value\":\""
+                + Convert.ToHexString(SHA256.HashData(e)).ToLowerInvariant() + "\"},\"payloadHash\":{\"algorithm\":\"sha256\",\"value\":\""
+                + Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant() + "\"},\"signatures\":[{\"signature\":\"" + sig
+                + "\",\"verifier\":\"" + Convert.ToBase64String(Encoding.ASCII.GetBytes(c.ExportCertificatePem())) + "\"}]}}";
+            return Task.FromResult(BuildEntry(Encoding.UTF8.GetBytes(body), "dsse"));
+        }
+
+        private TransparencyLogEntry BuildEntry(byte[] body, string kind)
+        {
+            byte[] logIdBytes = SHA256.HashData(_rekorKey.ExportSubjectPublicKeyInfo());
+            long integratedTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string setPayload = "{\"body\":\"" + Convert.ToBase64String(body) + "\",\"integratedTime\":" + integratedTime
+                + ",\"logID\":\"" + Convert.ToHexString(logIdBytes).ToLowerInvariant() + "\",\"logIndex\":0}";
+            byte[] setSignature = _rekorKey.SignData(Encoding.UTF8.GetBytes(setPayload), HashAlgorithmName.SHA256);
+
+            return new TransparencyLogEntry
+            {
+                LogIndex = 0,
+                LogId = new LogId { KeyId = ByteString.CopyFrom(logIdBytes) },
+                IntegratedTime = integratedTime,
+                KindVersion = new KindVersion { Kind = kind, Version = "0.0.1" },
+                CanonicalizedBody = ByteString.CopyFrom(body),
+                InclusionPromise = new InclusionPromise { SignedEntryTimestamp = ByteString.CopyFrom(setSignature) },
+                InclusionProof = new InclusionProof
+                {
+                    LogIndex = 0,
+                    TreeSize = 1,
+                    RootHash = ByteString.CopyFrom(Sigstore.Rekor.MerkleProof.HashLeaf(body)),
+                },
+            };
+        }
     }
 }

@@ -80,7 +80,27 @@ public static class X509Extensions
         return uris;
     }
 
-    private static void ParseSanExtension(byte[] rawData, List<string> uris)
+    /// <summary>
+    /// Collects identity values from the Subject Alternative Name extension: email addresses (rfc822Name),
+    /// URIs, and Fulcio OtherName identities, in certificate order.
+    /// </summary>
+    /// <param name="certificate">Certificate to inspect.</param>
+    /// <returns>SAN identity values.</returns>
+    public static IReadOnlyList<string> GetSubjectAlternativeNames(X509Certificate2 certificate)
+    {
+        List<string> names = new List<string>();
+        foreach (X509Extension extension in certificate.Extensions)
+        {
+            if (extension.Oid?.Value == "2.5.29.17")
+            {
+                ParseSanExtension(extension.RawData, names, includeEmail: true);
+            }
+        }
+
+        return names;
+    }
+
+    private static void ParseSanExtension(byte[] rawData, List<string> uris, bool includeEmail = false)
     {
         try
         {
@@ -92,7 +112,12 @@ public static class X509Extensions
             {
                 Asn1Tag tag = sequenceReader.PeekTag();
 
-                if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 6)
+                if (includeEmail && tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 1)
+                {
+                    // [1] rfc822Name — IA5String
+                    uris.Add(sequenceReader.ReadCharacterString(UniversalTagNumber.IA5String, tag));
+                }
+                else if (tag.TagClass == TagClass.ContextSpecific && tag.TagValue == 6)
                 {
                     // [6] uniformResourceIdentifier — IA5String
                     string uri = sequenceReader.ReadCharacterString(UniversalTagNumber.IA5String, tag);
@@ -123,6 +148,10 @@ public static class X509Extensions
                 if (part.StartsWith("URL=", StringComparison.OrdinalIgnoreCase))
                 {
                     uris.Add(part.Substring(4).Trim());
+                }
+                else if (includeEmail && part.StartsWith("RFC822 Name=", StringComparison.OrdinalIgnoreCase))
+                {
+                    uris.Add(part.Substring(12).Trim());
                 }
             }
         }

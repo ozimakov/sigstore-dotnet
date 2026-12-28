@@ -52,19 +52,27 @@ public sealed record VerificationPolicy
     }
 
     /// <summary>
-    /// Builds a GitHub Actions-oriented policy for <c>https://token.actions.githubusercontent.com</c>.
+    /// Builds a policy for bundles signed by a GitHub Actions workflow (issuer
+    /// <c>https://token.actions.githubusercontent.com</c>). Fulcio certificates for GitHub Actions carry the
+    /// workflow identity as a SAN URI of the form
+    /// <c>https://github.com/{repository}/.github/workflows/{workflow}@{gitRef}</c>.
     /// </summary>
     /// <param name="repository">Repository in <c>owner/name</c> form.</param>
-    /// <param name="gitRef">Git ref (for example <c>refs/heads/main</c>).</param>
-    /// <param name="workflow">Optional workflow name; when empty, identity is matched only by repo and ref.</param>
+    /// <param name="gitRef">Git ref the workflow ran on (for example <c>refs/heads/main</c> or <c>refs/tags/v1.0.0</c>).</param>
+    /// <param name="workflow">Optional workflow file name (for example <c>release.yml</c>); when omitted any workflow in the repository matches.</param>
     /// <returns>Immutable policy instance.</returns>
     public static VerificationPolicy ForGitHubActions(string repository, string gitRef, string? workflow = null)
     {
+        ArgumentException.ThrowIfNullOrEmpty(repository);
+        ArgumentException.ThrowIfNullOrEmpty(gitRef);
         string issuer = "https://token.actions.githubusercontent.com";
-        string identity = $"repo:{repository}:ref:{gitRef}";
-        _ = workflow;
+        string workflowPattern = string.IsNullOrEmpty(workflow)
+            ? "[^@]+"
+            : Regex.Escape(workflow.StartsWith(".github/workflows/", StringComparison.Ordinal) ? workflow.Substring(18) : workflow);
+        string pattern = "^" + Regex.Escape($"https://github.com/{repository}/.github/workflows/") + workflowPattern
+            + Regex.Escape("@" + gitRef) + "$";
 
-        Regex regex = new Regex("^" + Regex.Escape(identity) + "$", RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
+        Regex regex = new Regex(pattern, RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(1));
         return new VerificationPolicy(issuer, CertificateIdentityMatcher.Regex(regex));
     }
 }
